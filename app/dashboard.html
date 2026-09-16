@@ -1,0 +1,2331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Inbox Document Router — Operations</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fed'/%3E%3Cpath d='M7 11h18v11H7z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M7 11l9 7 9-7' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  /* ======================================================================
+     Design tokens. Light is the base; dark is an override that wins under
+     the OS preference (unless the operator picked light) or a manual pick.
+     Every colour is defined on bare :root so nothing exists only in a
+     media block.
+     ====================================================================== */
+  :root{
+    color-scheme: light;
+    --bg:#f3f4f6;            /* page */
+    --surface:#ffffff;       /* cards, tables, dialogs */
+    --raised:#f8f9fb;        /* inputs, chips, table hover */
+    --border:#e2e5ea;
+    --border-strong:#c9ced6;
+    --text:#161a20;
+    --dim:#5b6472;
+    --faint:#616a78;          /* AA (4.76+) on every surface it sits on, at 10-11px */
+
+    --accent:#2f6fed;
+    --accent-bg:#e8effd;
+    --accent-text:#1f56c4;
+    --on-accent:#ffffff;
+
+    --ok:#1f8a4c;      --ok-bg:#e3f5ea;      --ok-text:#186d3d;      --ok-solid:#186d3d;      --on-ok:#ffffff;
+    --warn:#b7791f;    --warn-bg:#fdf1dc;    --warn-text:#8a5a12;    --warn-solid:#8a5a12;    --on-warn:#ffffff;
+    --danger:#c93a3a;  --danger-bg:#fbe5e5;  --danger-text:#a02b2b;  --danger-solid:#b63131;  --on-danger:#ffffff;
+    --muted:#6b7480;   --muted-bg:#eceef2;   --muted-text:#4f5762;
+    --focus:#2f6fed;
+
+    --radius-s:6px; --radius:10px; --radius-l:14px;
+    --shadow-s:0 1px 2px rgba(16,20,28,.06);
+    --shadow:0 1px 3px rgba(16,20,28,.08), 0 6px 18px rgba(16,20,28,.06);
+    --shadow-l:0 12px 40px rgba(16,20,28,.18);
+
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:28px; --sp-7:40px;
+
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --fs-xs:11px; --fs-s:12.5px; --fs-m:14px; --fs-l:16px; --fs-xl:20px; --fs-2xl:30px; --fs-3xl:40px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme: dark;
+      --bg:#0f1216; --surface:#171b21; --raised:#1e242c;
+      --border:#262d37; --border-strong:#38414d;
+      --text:#e7eaef; --dim:#9aa4b2; --faint:#8b95a3;
+      --accent:#5b93f5; --accent-bg:#172a4a; --accent-text:#8fb6ff; --on-accent:#0b1220;
+      --ok:#3fcf8e;     --ok-bg:#12291e;     --ok-text:#5fdca3;     --ok-solid:#3fcf8e;     --on-ok:#06170e;
+      --warn:#f0b64a;   --warn-bg:#2d2310;   --warn-text:#f5c86e;   --warn-solid:#f0b64a;   --on-warn:#1a1305;
+      --danger:#f0705f; --danger-bg:#331917; --danger-text:#f58f81; --danger-solid:#f0705f; --on-danger:#1a0a08;
+      --muted:#7c8694;  --muted-bg:#1f252d;  --muted-text:#9ba4b1;
+      --focus:#8fb6ff;
+      --shadow-s:0 1px 2px rgba(0,0,0,.4);
+      --shadow:0 1px 3px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.35);
+      --shadow-l:0 12px 40px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --bg:#0f1216; --surface:#171b21; --raised:#1e242c;
+    --border:#262d37; --border-strong:#38414d;
+    --text:#e7eaef; --dim:#9aa4b2; --faint:#8b95a3;
+    --accent:#5b93f5; --accent-bg:#172a4a; --accent-text:#8fb6ff; --on-accent:#0b1220;
+    --ok:#3fcf8e;     --ok-bg:#12291e;     --ok-text:#5fdca3;     --ok-solid:#3fcf8e;     --on-ok:#06170e;
+    --warn:#f0b64a;   --warn-bg:#2d2310;   --warn-text:#f5c86e;   --warn-solid:#f0b64a;   --on-warn:#1a1305;
+    --danger:#f0705f; --danger-bg:#331917; --danger-text:#f58f81; --danger-solid:#f0705f; --on-danger:#1a0a08;
+    --muted:#7c8694;  --muted-bg:#1f252d;  --muted-text:#9ba4b1;
+    --focus:#8fb6ff;
+    --shadow-s:0 1px 2px rgba(0,0,0,.4);
+    --shadow:0 1px 3px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.35);
+    --shadow-l:0 12px 40px rgba(0,0,0,.6);
+  }
+
+  /* ======================================================================
+     Base
+     ====================================================================== */
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-m)/1.5 var(--font);
+       min-height:100vh}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .num{font-variant-numeric:tabular-nums}
+  .mono{font-family:var(--mono);font-size:var(--fs-s);color:var(--dim)}
+  .dim{color:var(--dim)} .faint{color:var(--faint)}
+  .sub{color:var(--faint);font-size:var(--fs-s);margin-top:2px}
+  .truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ======================================================================
+     Top bar
+     ====================================================================== */
+  .topbar{position:sticky;top:0;z-index:20;background:var(--surface);
+          border-bottom:1px solid var(--border);box-shadow:var(--shadow-s)}
+  .topbar-in{max-width:1440px;margin:0 auto;padding:10px var(--sp-5);
+             display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;min-height:56px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:var(--fs-l);
+         letter-spacing:-.01em;white-space:nowrap}
+  .brand .logo{width:28px;height:28px;border-radius:8px;background:var(--accent);
+               color:var(--on-accent);display:grid;place-items:center;flex:none}
+  .brand .logo svg{width:16px;height:16px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;
+        padding:4px 10px;border-radius:999px;border:1px solid var(--border);
+        background:var(--raised);color:var(--dim);white-space:nowrap;letter-spacing:.02em}
+  .chip .mono{font-size:var(--fs-xs);color:inherit}
+  .spacer{flex:1}
+  .stage{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:8px;
+         font-weight:700;font-size:var(--fs-s);letter-spacing:.04em;text-transform:uppercase;
+         border:1px solid transparent;white-space:nowrap}
+  .stage .dot{width:8px;height:8px;border-radius:99px;background:currentColor;flex:none}
+  .stage small{font-weight:500;text-transform:none;letter-spacing:0;opacity:.9}
+  .stage.tone-warn{background:var(--warn-bg);color:var(--warn-text);border-color:var(--warn)}
+  .stage.tone-warn .dot{box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent);animation:pulse 2s infinite}
+  .stage.tone-ok{background:var(--ok-bg);color:var(--ok-text);border-color:var(--ok)}
+  .stage.tone-accent{background:var(--accent-bg);color:var(--accent-text);border-color:var(--accent)}
+  .stage.tone-muted{background:var(--muted-bg);color:var(--muted-text);border-color:var(--border-strong)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .iconbtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;
+           border-radius:8px;border:1px solid var(--border);background:var(--surface);
+           color:var(--dim);font-size:var(--fs-s);font-weight:500}
+  .iconbtn:hover{background:var(--raised);color:var(--text);border-color:var(--border-strong)}
+  .iconbtn svg{width:15px;height:15px}
+  .iconbtn.spin svg{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .updated{font-size:var(--fs-xs);color:var(--faint);white-space:nowrap}
+
+  /* ======================================================================
+     Layout
+     ====================================================================== */
+  .wrap{max-width:1440px;margin:0 auto;padding-block:var(--sp-5) var(--sp-7);padding-inline:var(--sp-5)}
+  .tiles{display:grid;gap:var(--sp-3);grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+         margin-bottom:var(--sp-5)}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+        padding:14px 16px;box-shadow:var(--shadow-s);min-width:0}
+  .tile .k{color:var(--faint);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+  .tile .v{font-size:var(--fs-2xl);font-weight:650;margin-top:4px;line-height:1.1;letter-spacing:-.02em}
+  .tile .n{color:var(--dim);font-size:var(--fs-s);margin-top:6px}
+  .tile.hero{grid-column:span 2;border-color:var(--danger);background:var(--danger-bg);
+             box-shadow:var(--shadow)}
+  .tile.hero .k{color:var(--danger-text)}
+  .tile.hero .v{font-size:var(--fs-3xl);color:var(--danger-text)}
+  .tile.hero .n{color:var(--danger-text);opacity:.85}
+  .tile.hero.clear{border-color:var(--ok);background:var(--ok-bg)}
+  .tile.hero.clear .k,.tile.hero.clear .v,.tile.hero.clear .n{color:var(--ok-text)}
+  @media (max-width:720px){ .tile.hero{grid-column:1 / -1} }
+
+  nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:var(--sp-4);
+           overflow-x:auto;scrollbar-width:none}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);
+             padding:10px 14px;font-size:var(--fs-m);font-weight:500;white-space:nowrap;
+             display:inline-flex;align-items:center;gap:8px;margin-bottom:-1px}
+  nav.tabs button:hover{color:var(--text)}
+  nav.tabs button.on{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+  nav.tabs .count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;font-size:var(--fs-xs);
+                  font-weight:700;display:inline-grid;place-items:center;
+                  background:var(--muted-bg);color:var(--muted-text)}
+  nav.tabs .count.hot{background:var(--danger-solid);color:var(--on-danger)}
+
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+         box-shadow:var(--shadow-s);overflow:hidden}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:var(--fs-s)}
+  th{text-align:left;color:var(--faint);font-weight:600;font-size:var(--fs-xs);text-transform:uppercase;
+     letter-spacing:.06em;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--raised);
+     white-space:nowrap}
+  td{padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr.row-link{cursor:pointer}
+  tbody tr.row-link:hover{background:var(--raised)}
+  .empty{color:var(--faint);padding:var(--sp-7) var(--sp-4);text-align:center}
+  .empty b{display:block;color:var(--text);font-weight:600;margin-bottom:4px}
+
+  /* status tags — semantic tones only; the raw value lives in the title */
+  .tag{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);font-weight:600;
+       padding:2px 8px;border-radius:999px;white-space:nowrap;line-height:1.6;
+       border:1px solid transparent}
+  .tag::before{content:"";width:6px;height:6px;border-radius:99px;background:currentColor;opacity:.8}
+  .tone-ok{background:var(--ok-bg);color:var(--ok-text)}
+  .tone-warn{background:var(--warn-bg);color:var(--warn-text)}
+  .tone-danger{background:var(--danger-bg);color:var(--danger-text)}
+  .tone-muted{background:var(--muted-bg);color:var(--muted-text)}
+  .tone-accent{background:var(--accent-bg);color:var(--accent-text)}
+
+  /* cards (queue + email detail) */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+        padding:14px 16px;margin-bottom:var(--sp-3);box-shadow:var(--shadow-s)}
+  .card .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+  .card h4{margin:0;font-size:var(--fs-m);font-weight:650}
+  .why{color:var(--dim);font-size:var(--fs-s);margin-top:8px}
+  .ev{font-family:var(--mono);font-size:var(--fs-xs);color:var(--faint);margin-top:6px;word-break:break-all}
+  .chain{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chain span{font-family:var(--mono);font-size:var(--fs-xs);color:var(--dim);background:var(--raised);
+              border:1px solid var(--border);border-radius:var(--radius-s);padding:2px 7px}
+  .hint{margin-top:8px;font-size:var(--fs-s);color:var(--accent-text);background:var(--accent-bg);
+        border-radius:var(--radius-s);padding:6px 10px;display:inline-block}
+  .act{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+  .act input,.act select{height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);
+     background:var(--raised);min-width:0;max-width:100%}
+  .act input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .btn{height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--border-strong);
+       background:var(--surface);color:var(--text);font-weight:600;font-size:var(--fs-s);
+       display:inline-flex;align-items:center;gap:6px}
+  .btn svg{width:15px;height:15px;flex:none}
+  .btn:hover{background:var(--raised)}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .btn.pri:hover{filter:brightness(1.08)}
+  .btn.gho{border-color:transparent;color:var(--dim);background:transparent}
+  .btn.gho:hover{background:var(--raised);color:var(--text)}
+  .btn[disabled]{opacity:.55;cursor:default}
+
+  /* dialog */
+  dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);
+         border-radius:var(--radius-l);max-width:1000px;width:min(94vw,1000px);padding:0;
+         box-shadow:var(--shadow-l)}
+  dialog::backdrop{background:rgba(8,10,14,.55);backdrop-filter:blur(2px)}
+  .dhead{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;
+         justify-content:space-between;gap:14px;align-items:flex-start}
+  .dhead .title{font-weight:650;font-size:var(--fs-l)}
+  .dbody{padding:16px 20px;max-height:70vh;overflow:auto;background:var(--bg)}
+  h3{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--faint);
+     margin:22px 0 10px;font-weight:650}
+  h3:first-child{margin-top:0}
+  .tl{border-left:2px solid var(--border);margin-left:6px;padding-left:16px}
+  .tl > div{margin-bottom:10px;position:relative}
+  .tl > div::before{content:"";position:absolute;left:-21px;top:7px;width:8px;height:8px;
+                  border-radius:99px;background:var(--border-strong)}
+  .tl b{font-weight:600;font-size:var(--fs-s)}
+
+  /* toasts */
+  .toasts{position:fixed;right:16px;bottom:16px;z-index:100;display:flex;flex-direction:column;
+          gap:8px;max-width:min(380px,calc(100vw - 32px))}
+  .toast{background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;
+         box-shadow:var(--shadow-l);font-size:var(--fs-s);display:flex;gap:10px;align-items:flex-start;
+         animation:toast-in .18s ease-out}
+  .toast.error{background:var(--danger-solid);color:var(--on-danger)}
+  .toast.ok{background:var(--ok-solid);color:var(--on-ok)}
+  .toast b{font-weight:650}
+  .toast button{background:none;border:0;color:inherit;opacity:.7;margin-left:auto;padding:0 2px;line-height:1}
+  .toast button:hover{opacity:1}
+  @keyframes toast-in{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+
+  /* ======================================================================
+     Review queue workspace — list rail + detail pane
+     ====================================================================== */
+  .ws{display:grid;grid-template-columns:380px minmax(0,1fr);gap:var(--sp-3);
+      height:var(--ws-h,640px);min-height:440px}
+  .rail{display:flex;flex-direction:column;min-height:0;background:var(--surface);
+        border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow-s)}
+  .rail-top{padding:10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+  .search{position:relative}
+  .search input{width:100%;height:34px;padding:0 30px 0 32px;border-radius:8px;
+                border:1px solid var(--border-strong);background:var(--raised)}
+  .search input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .search svg{position:absolute;left:10px;top:9px;width:16px;height:16px;color:var(--faint);pointer-events:none}
+  .search kbd{position:absolute;right:8px;top:8px}
+  kbd{font:inherit;font-size:10.5px;font-family:var(--mono);color:var(--dim);background:var(--surface);
+      border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:5px;padding:0 5px;line-height:16px;display:inline-block}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .fchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:999px;
+         border:1px solid var(--border);background:var(--surface);color:var(--dim);font-size:var(--fs-xs);font-weight:600}
+  .fchip:hover{border-color:var(--border-strong);color:var(--text)}
+  .fchip.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-text)}
+  .fchip .c{font-variant-numeric:tabular-nums;opacity:.8}
+  .bulk{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);color:var(--dim);min-height:22px}
+  .bulk label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .bulk .btn{height:26px;padding:0 10px;font-size:var(--fs-xs);margin-left:auto}
+  .list{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain}
+  .row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;padding:9px 10px 9px 8px;
+       border-bottom:1px solid var(--border);cursor:pointer;align-items:start;position:relative}
+  .row:hover{background:var(--raised)}
+  .row.sel{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
+  .row.sel .fn{color:var(--accent-text)}
+  .row input[type=checkbox]{margin:3px 0 0;accent-color:var(--accent)}
+  .row .fn{font-weight:600;font-size:var(--fs-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+  .row .sj{font-size:var(--fs-xs);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .rt{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+  .row .age{font-size:var(--fs-xs);color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .row .lock{color:var(--faint);display:inline-flex;align-items:center}
+  .row .lock svg{width:12px;height:12px}
+  .row .tag{font-size:10.5px;padding:0 7px}
+  .list .none{padding:var(--sp-6) var(--sp-4);text-align:center;color:var(--faint);font-size:var(--fs-s)}
+
+  .detail{min-height:0;overflow-y:auto;background:var(--surface);border:1px solid var(--border);
+          border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow-s);overscroll-behavior:contain}
+  .detail .back{display:none}
+  .dt-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+  .dt-head .path{font-family:var(--mono);font-size:var(--fs-m);font-weight:600;word-break:break-all;color:var(--text)}
+  .dt-head .path .dir{color:var(--faint);font-weight:500}
+  .dt-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .dt-meta span{font-family:var(--mono);font-size:var(--fs-xs);color:var(--dim);background:var(--raised);
+                border:1px solid var(--border);border-radius:var(--radius-s);padding:1px 7px}
+  .block{border-radius:var(--radius);padding:12px 14px;margin-top:12px;border:1px solid transparent}
+  .block .lbl{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;font-weight:700;margin-bottom:4px}
+  .block p{margin:0;font-size:var(--fs-m);line-height:1.5}
+  .block.reason{background:var(--warn-bg);border-color:var(--warn);color:var(--warn-text)}
+  .block.reason.danger{background:var(--danger-bg);border-color:var(--danger);color:var(--danger-text)}
+  .block.action{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-text)}
+  .form{margin-top:16px;border:1px solid var(--border);border-radius:var(--radius);padding:14px;background:var(--raised)}
+  .form h5{margin:0 0 10px;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:700}
+  .form .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .form .f{display:grid;gap:4px;min-width:0}
+  .form .f.full{grid-column:1 / -1}
+  .form label{font-size:var(--fs-xs);font-weight:600;color:var(--dim)}
+  .form input,.form select,.form textarea{height:36px;padding:0 10px;border:1px solid var(--border-strong);
+     border-radius:8px;background:var(--surface);width:100%;min-width:0}
+  .form textarea{height:auto;min-height:36px;padding:7px 10px;resize:vertical;font-family:inherit}
+  .form input:focus,.form select:focus,.form textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .form input:disabled,.form select:disabled,.form textarea:disabled{opacity:.6}
+  .resolve{font-size:var(--fs-s);min-height:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .resolve.ok{color:var(--ok-text)} .resolve.bad{color:var(--warn-text)} .resolve .lnk{font-weight:600;text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;color:var(--accent-text)}
+  .addrow{display:grid;grid-template-columns:1fr 1.4fr auto;gap:8px;margin-top:8px;align-items:end;
+          padding:10px;border:1px dashed var(--border-strong);border-radius:8px;background:var(--surface)}
+  .addrow .f{gap:3px}
+  .notice{font-size:var(--fs-s);color:var(--warn-text);background:var(--warn-bg);border:1px solid var(--warn);
+          padding:8px 10px;border-radius:8px;margin-top:10px}
+  .notice b{font-weight:700}
+  .form .actions{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+  .form .actions .spacer{flex:1}
+  /* ======================================================================
+     File journey — vertical rail (.jr) and compact dots (.jd)
+     States: done · held · failed · skip · shadow · off (not reached)
+     ====================================================================== */
+  .jr{margin-top:16px;border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px 6px;background:var(--surface)}
+  .jr h5{margin:0 0 14px;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:700;
+         display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .jr h5 .sum{text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim)}
+  .js{display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 12px}
+  .js .node{display:flex;flex-direction:column;align-items:center}
+  .js .dot{width:22px;height:22px;border-radius:99px;display:grid;place-items:center;border:2px solid var(--border-strong);
+           background:var(--surface);color:var(--on-ok);flex:none;font-size:11px;font-weight:700;position:relative;z-index:1}
+  .js.held .dot{color:var(--on-warn)} .js.failed .dot{color:var(--on-danger)} .js.shadow .dot,.js.would .dot{color:var(--on-accent)} .js.skip .dot{color:#fff}
+  .js .dot svg{width:12px;height:12px}
+  .js .line{flex:1;width:2px;background:var(--ok);min-height:14px;margin:2px 0}
+  .js .body{padding:1px 0 16px;min-width:0}
+  .js .t{font-weight:650;font-size:var(--fs-s);display:flex;gap:8px;align-items:center;flex-wrap:wrap;line-height:22px}
+  .js .t .st{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;line-height:16px}
+  .js .d{color:var(--dim);font-size:var(--fs-s);margin-top:2px;word-break:break-word}
+  .js .d .mono{font-size:var(--fs-xs)}
+  .js.done .dot{background:var(--ok);border-color:var(--ok)}
+  .js.done .st{background:var(--ok-bg);color:var(--ok-text)}
+  .js.skip .dot{background:var(--muted);border-color:var(--muted)}
+  .js.skip .st{background:var(--muted-bg);color:var(--muted-text)}
+  .js.skip .line,.js.shadow .line{background:var(--border-strong)}
+  .js.shadow .dot{background:var(--accent);border-color:var(--accent)}
+  .js.shadow .st{background:var(--accent-bg);color:var(--accent-text)}
+  .js.held .dot{background:var(--warn);border-color:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+  .js.held .st{background:var(--warn-solid);color:var(--on-warn)}
+  .js.failed .dot{background:var(--danger);border-color:var(--danger);box-shadow:0 0 0 4px var(--danger-bg)}
+  .js.failed .st{background:var(--danger-solid);color:var(--on-danger)}
+  .js.held .line,.js.failed .line,.js.off .line{background:repeating-linear-gradient(to bottom,var(--border-strong) 0 3px,transparent 3px 7px)}
+  .js.off .dot{background:transparent;border-style:dashed;border-color:var(--border-strong);color:var(--faint)}
+  .js.off .t{color:var(--faint);font-weight:500}
+  .js.off .d{color:var(--faint);opacity:.7}
+  .js.off .st{background:transparent;color:var(--faint);border:1px dashed var(--border-strong)}
+  .js.stop .body{background:var(--warn-bg);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin:-1px 0 16px}
+  .js.stop .t{color:var(--warn-text)} .js.stop .d{color:var(--warn-text);opacity:.9}
+  .js.stop.failed .body{background:var(--danger-bg);border-color:var(--danger)}
+  .js.stop.failed .t,.js.stop.failed .d{color:var(--danger-text)}
+  .js.stop.skip .body{background:var(--muted-bg);border-color:var(--border-strong)}
+  .js.stop.skip .t,.js.stop.skip .d{color:var(--muted-text)}
+  .js.stop.shadow .body{background:var(--accent-bg);border-color:var(--accent)}
+  .js.stop.shadow .t,.js.stop.shadow .d{color:var(--accent-text)}
+  .js.stop.done .body{background:var(--ok-bg);border-color:var(--ok)}
+  .js.stop.done .t,.js.stop.done .d{color:var(--ok-text)}
+  .js .stop-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;opacity:.8}
+
+  .meter{display:flex;align-items:center;gap:10px;margin:8px 0 12px;font-size:var(--fs-xs);color:var(--dim);flex-wrap:wrap}
+  .meter .lbl{min-width:78px;color:var(--faint)}
+  .meter .track{position:relative;flex:1;min-width:120px;max-width:280px;height:8px;background:var(--muted-bg);border-radius:99px}
+  .meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--ok)}
+  .meter.low .fill{background:var(--warn)}
+  .meter .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);opacity:.6;border-radius:1px}
+  .meter .tick::after{content:attr(data-l);position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:10px;
+                      white-space:nowrap;color:var(--faint);margin-top:3px;font-variant-numeric:tabular-nums}
+  .meter .val{font-variant-numeric:tabular-nums;font-weight:650;color:var(--text);min-width:52px}
+  .meter.low .val{color:var(--warn-text)}
+  .js.stop .meter .lbl,.js.stop .meter{color:inherit}
+
+  .sigs{margin-top:6px}
+  .sig{display:grid;grid-template-columns:62px minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:var(--fs-xs);margin-top:5px}
+  .sig > *{min-width:0}                 /* a long regex clips instead of widening the column */
+  .strat > *{min-width:0}
+  .sig .src{color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-weight:700;font-size:10px}
+  .sig .pat,.rsec .sig .pat{display:block;font-family:var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:2px 0 0;padding:0;border:0;background:none;border-radius:0;max-width:100%}
+  .sig .bar{display:block;height:6px;background:var(--muted-bg);border-radius:99px;overflow:hidden}
+  .sig .bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .sig .w{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim);font-weight:600}
+  .sig.raw{grid-template-columns:1fr;font-family:var(--mono);color:var(--faint);white-space:pre-wrap;word-break:break-all}
+  .cand{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;font-size:var(--fs-xs);margin-top:4px}
+  .cand .v{font-family:var(--mono);font-weight:700;padding:1px 7px;border-radius:5px;border:1px solid var(--border)}
+  .cand .v.a{background:var(--warn-bg);border-color:var(--warn);color:var(--warn-text)}
+  .cand .v.b{background:var(--danger-bg);border-color:var(--danger);color:var(--danger-text)}
+  .cand .v.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok-text)}
+  .cand .v.low{background:var(--muted-bg);color:var(--muted-text)}
+  .cand .m{display:flex;align-items:center;gap:8px;color:var(--dim)}
+  .cand .m .bar{width:56px;height:5px;background:var(--muted-bg);border-radius:99px;overflow:hidden;position:relative}
+  .cand .m .bar i{display:block;height:100%;background:var(--ok)}
+  .cand .m .bar.low i{background:var(--warn)}
+  .cand .m .bar::after{content:"";position:absolute;top:-2px;bottom:-2px;width:1.5px;background:var(--text);opacity:.5;left:var(--floor,75%)}
+  .conflict{margin-top:8px;font-size:var(--fs-xs);font-weight:600}
+
+  .jd{display:inline-flex;align-items:center;vertical-align:middle}
+  .jd i{width:9px;height:9px;border-radius:99px;border:1.5px solid var(--border-strong);display:inline-block;background:transparent;flex:none}
+  .jd b{width:6px;height:2px;background:var(--border-strong);display:inline-block;flex:none}
+  .jd i.done{background:var(--ok);border-color:var(--ok)}   .jd b.done{background:var(--ok)}
+  .jd i.skip{background:var(--muted);border-color:var(--muted)}
+  .jd i.shadow{background:var(--accent);border-color:var(--accent)}
+  .jd i.held{background:var(--warn);border-color:var(--warn);box-shadow:0 0 0 2px var(--warn-bg)}
+  .jd i.failed{background:var(--danger);border-color:var(--danger);box-shadow:0 0 0 2px var(--danger-bg)}
+  .jd i.off{border-style:dashed}
+  .jd b.off{background:repeating-linear-gradient(to right,var(--border-strong) 0 2px,transparent 2px 4px)}
+  .evidence{margin-top:18px}
+  .kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:5px 12px;font-size:var(--fs-s);margin:0}
+  .kv dt{color:var(--faint)} .kv dd{margin:0;min-width:0;word-break:break-word}
+  .allclear{padding:var(--sp-7) var(--sp-4);text-align:center}
+  .allclear .ico{width:56px;height:56px;border-radius:99px;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;margin:0 auto 14px}
+  .allclear .ico svg{width:28px;height:28px}
+  .allclear h2{margin:0 0 6px;font-size:var(--fs-xl);font-weight:650}
+  .allclear p{margin:0;color:var(--dim)}
+  .allclear .stats{display:flex;gap:28px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+  .allclear .stats b{display:block;font-size:var(--fs-2xl);font-weight:650;color:var(--ok-text)}
+  .allclear .stats span{font-size:var(--fs-s);color:var(--dim)}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:var(--fs-s);align-items:center}
+  .keys div:nth-child(odd){text-align:right;white-space:nowrap}
+  .small-dialog{max-width:440px}
+  .small-dialog .dbody{background:var(--surface)}
+  .cta{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+  @media (max-width:900px){
+    .ws{grid-template-columns:1fr;height:auto;min-height:0}
+    .rail{height:var(--ws-h,640px)}
+    .detail{display:none}
+    .ws.open .detail{display:block;position:fixed;inset:0;z-index:30;border-radius:0;border:0;
+                     padding:14px 16px;animation:slide-in .18s ease-out}
+    .ws.open .detail .back{display:inline-flex;margin-bottom:12px}
+    .form .grid{grid-template-columns:1fr}
+    .addrow{grid-template-columns:1fr}
+    .kv{grid-template-columns:110px minmax(0,1fr)}
+  }
+  @keyframes slide-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+
+  /* ======================================================================
+     Activity — list, file strip (.fs: one marker per document; not the
+     seven-step journey dots), skeletons, and the slide-over detail
+     ====================================================================== */
+  .act-top{display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--border)}
+  .act-top .search input{padding-right:12px}
+  .act-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;
+            border-top:1px solid var(--border);font-size:var(--fs-s);color:var(--dim);flex-wrap:wrap}
+  .fs{display:inline-flex;gap:3px;align-items:center;flex-wrap:wrap;max-width:140px}
+  .fs i{width:10px;height:10px;border-radius:3px;display:inline-block;border:1px solid transparent}
+  .fs i.tone-ok{background:var(--ok)} .fs i.tone-accent{background:var(--accent)}
+  .fs i.tone-warn{background:var(--warn)} .fs i.tone-danger{background:var(--danger)}
+  .fs i.tone-muted{background:var(--muted-bg);border-color:var(--border-strong)}
+  .fs .none{font-size:var(--fs-xs);color:var(--faint)}
+  td .outcome{font-size:var(--fs-s);color:var(--dim)}
+  .row-link:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .skel{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--muted-bg) 25%,var(--raised) 50%,var(--muted-bg) 75%);
+        background-size:200% 100%;animation:shimmer 1.2s infinite}
+  @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+  .skel.w1{width:60%} .skel.w2{width:85%;margin-top:6px;height:9px} .skel.w3{width:40%} .skel.w4{width:70px;height:18px;border-radius:999px}
+
+  .over-back{position:fixed;inset:0;background:rgba(8,10,14,.45);backdrop-filter:blur(1.5px);z-index:40;display:none}
+  .over-back.on{display:block}
+  .over{position:fixed;top:0;right:0;bottom:0;width:min(700px,100vw);background:var(--surface);z-index:41;
+        box-shadow:var(--shadow-l);border-left:1px solid var(--border);display:none;flex-direction:column;
+        transform:translateX(100%);transition:transform .2s ease-out}
+  .over.on{display:flex;transform:none}
+  .over-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:flex-start}
+  .over-head .title{font-weight:650;font-size:var(--fs-l);word-break:break-word}
+  .over-head .meta{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:8px;font-size:var(--fs-s);color:var(--dim)}
+  .over-head .meta span b{color:var(--text);font-weight:600}
+  .over-body{flex:1;overflow-y:auto;padding:16px 20px 32px;background:var(--bg);overscroll-behavior:contain}
+  .doc{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin-bottom:10px;overflow:hidden}
+  .doc summary{list-style:none;cursor:pointer;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;user-select:none}
+  .doc summary::-webkit-details-marker{display:none}
+  .doc summary:hover{background:var(--raised)}
+  .doc summary .chev{width:14px;height:14px;color:var(--faint);transition:transform .15s;flex:none}
+  .doc[open] summary .chev{transform:rotate(90deg)}
+  .doc summary .fn{font-family:var(--mono);font-size:var(--fs-s);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .doc summary .fn .dir{color:var(--faint);font-weight:500}
+  .doc .inner{padding:0 14px 14px}
+  .doc .inner .jr{margin-top:6px;border:0;padding-left:0;padding-right:0}
+  .doc .jump{display:flex;justify-content:flex-end;margin-top:4px}
+  .tl-fam{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:700;margin-left:6px}
+  .tl .when{font-size:var(--fs-xs);color:var(--faint);font-variant-numeric:tabular-nums;margin-left:6px}
+  @media (max-width:900px){
+    .over{width:100vw;border-left:0}
+    .over-head{padding:14px 16px} .over-body{padding:14px 16px 32px}
+    .act-top{padding:10px}
+  }
+
+  /* ======================================================================
+     Routing + Rules
+     ====================================================================== */
+  .rt-top{display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--border)}
+  .rt-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .rt-bar .search{flex:1;min-width:200px}
+  .rt-bar .count{font-size:var(--fs-s);color:var(--dim);white-space:nowrap}
+  .rt-add{display:grid;grid-template-columns:1.1fr 1fr 1.6fr 1.6fr auto;gap:8px;align-items:end;
+          padding:10px;border:1px dashed var(--border-strong);border-radius:8px;background:var(--raised)}
+  .rt-add .f{display:grid;gap:3px;min-width:0}
+  .rt-add label{font-size:var(--fs-xs);font-weight:600;color:var(--dim)}
+  .rt-add input{height:34px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);width:100%;min-width:0}
+  .rt-add input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .pilot{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+         color:var(--accent-text);background:var(--accent-bg);border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+  .usage{font-variant-numeric:tabular-nums;font-weight:600}
+  .usage.zero{color:var(--warn-text)}
+  .rowacts{display:flex;gap:4px;justify-content:flex-end;white-space:nowrap}
+  .rowacts .btn{height:28px;padding:0 9px;font-size:var(--fs-xs)}
+  .rowacts .btn.danger{color:var(--danger-text)}
+  .rowacts .btn.danger:hover{background:var(--danger-bg)}
+  .report{margin:10px 12px 0;padding:10px 12px;border-radius:8px;background:var(--accent-bg);color:var(--accent-text);font-size:var(--fs-s)}
+  .report b{font-weight:700}
+  tr.inactive td{opacity:.7}
+  @media (max-width:900px){ .rt-add{grid-template-columns:1fr 1fr} .rt-add .f.wide{grid-column:1/-1} }
+
+  .rules{display:grid;gap:var(--sp-4)}
+  .rsec{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow-s)}
+  .rsec h2{margin:0 0 4px;font-size:var(--fs-l);font-weight:650}
+  .rsec .lead{color:var(--dim);font-size:var(--fs-s);margin:0 0 12px}
+  .rsec h4{margin:14px 0 6px;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:700}
+  .rsec .kv{grid-template-columns:200px minmax(0,1fr)}
+  .rsec ul.plain{margin:0;padding-left:18px;font-size:var(--fs-s)} .rsec ul.plain li{margin:2px 0}
+  .rsec .pat{font-family:var(--mono);font-size:var(--fs-xs);color:var(--dim);background:var(--raised);border:1px solid var(--border);
+             border-radius:var(--radius-s);padding:1px 6px;display:inline-block;margin:2px 4px 2px 0;word-break:break-all}
+  .dtcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+  .dtcard{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;background:var(--raised)}
+  .dtcard h3{margin:0 0 2px;font-size:var(--fs-m);font-weight:650;text-transform:none;letter-spacing:0;color:var(--text)}
+  .dtcard .wf{font-family:var(--mono);font-size:var(--fs-xs);color:var(--dim)}
+  .dtcard .meta{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+  .dtcard .meta span{font-size:var(--fs-xs);color:var(--dim);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-s);padding:1px 7px}
+  .strat{display:grid;grid-template-columns:130px minmax(0,1fr) 210px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font-size:var(--fs-s)}
+  .strat:first-of-type{border-top:0}
+  .strat .id{font-weight:650} .strat .id small{display:block;font-weight:500;color:var(--faint);font-size:var(--fs-xs)}
+  .strat .pat{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .strat .sc{display:flex;align-items:center;gap:8px}
+  .strat .sc .track{position:relative;flex:1;height:8px;background:var(--muted-bg);border-radius:99px}
+  .strat .sc .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--ok)}
+  .strat.low .sc .fill{background:var(--warn)}
+  .strat .sc .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);opacity:.6}
+  .strat .sc .val{font-variant-numeric:tabular-nums;font-weight:650;min-width:36px;text-align:right}
+  .strat.low .sc .val{color:var(--warn-text)}
+  .strat.hdr{padding:0 0 2px;border-top:0}
+  .strat.hdr .fl{position:absolute;top:0;transform:translateX(-50%);font-style:normal;white-space:nowrap;font-size:var(--fs-xs);color:var(--faint)}
+  .stages{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin-top:6px}
+  .stage-step{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;min-width:120px;background:var(--raised)}
+  .stage-step b{font-size:var(--fs-s);text-transform:uppercase;letter-spacing:.04em}
+  .stage-step small{font-size:var(--fs-xs);color:var(--faint)}
+  .stage-step.past{opacity:.75}
+  .stage-step.now{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-text);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent)}
+  .stage-step.now small{color:var(--accent-text);opacity:.9}
+  .stage-step.next{border-style:dashed}
+  .stage-arrow{width:22px;height:2px;background:var(--border-strong);flex:none}
+  .stage-arrow.past{background:var(--accent)}
+  .guard{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+  .guard div{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:var(--fs-s);background:var(--raised)}
+  .guard div b{display:block;font-size:var(--fs-xs);color:var(--faint);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+  .tester{border-color:var(--accent)}
+  .tester .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tester .f{display:grid;gap:3px;min-width:0} .tester .f.full{grid-column:1/-1}
+  .tester label{font-size:var(--fs-xs);font-weight:600;color:var(--dim)}
+  .tester input,.tester textarea{padding:7px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--raised);width:100%;min-width:0;font-family:inherit}
+  .tester textarea{min-height:64px;resize:vertical;font-family:var(--mono);font-size:var(--fs-s)}
+  .tester input:focus,.tester textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .tester .actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .verdict{margin-top:14px;padding:12px 14px;border-radius:var(--radius);border:1px solid;font-size:var(--fs-m)}
+  .verdict.file{background:var(--ok-bg);border-color:var(--ok);color:var(--ok-text)}
+  .verdict.hold{background:var(--warn-bg);border-color:var(--warn);color:var(--warn-text)}
+  .verdict.skip{background:var(--muted-bg);border-color:var(--border-strong);color:var(--muted-text)}
+  .verdict b{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:var(--fs-xs);display:block;margin-bottom:2px}
+  .js.would .dot{background:var(--accent);border-color:var(--accent)}
+  .js.would .st{background:var(--accent-bg);color:var(--accent-text)}
+  .js.stop.would .body{background:var(--accent-bg);border-color:var(--accent)}
+  .js.stop.would .t,.js.stop.would .d{color:var(--accent-text)}
+  .jd i.would{background:var(--accent);border-color:var(--accent)}
+  @media (max-width:900px){ .strat{grid-template-columns:1fr} .strat.hdr{display:none} .tester .grid{grid-template-columns:1fr} .rsec .kv{grid-template-columns:120px minmax(0,1fr)} }
+
+  /* ---- focus: one ring, everywhere, both themes ---- */
+  :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  .btn:focus-visible,.iconbtn:focus-visible,.fchip:focus-visible,nav.tabs button:focus-visible{outline-offset:1px}
+  .row:focus-visible,tr.row-link:focus-visible{outline-offset:-2px}
+  .fs i:focus-visible{outline-offset:1px}
+  .doc summary:focus-visible{outline-offset:-2px;border-radius:var(--radius)}
+  input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-1px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* ---- connection banner ---- */
+  .conn{display:none;position:sticky;top:57px;z-index:19;background:var(--danger-bg);color:var(--danger-text);
+        border-bottom:1px solid var(--danger);padding:8px var(--sp-5);font-size:var(--fs-s);font-weight:600}
+  .conn.on{display:block}
+  .conn .in{max-width:1440px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .conn .btn{height:26px;padding:0 10px;font-size:var(--fs-xs)}
+  .conn .dot{width:8px;height:8px;border-radius:99px;background:var(--danger);animation:pulse 1.4s infinite;flex:none}
+
+  /* ---- auto-refresh control ---- */
+  .iconbtn.paused{color:var(--warn-text);border-color:var(--warn)}
+  .view-state{padding:var(--sp-7) var(--sp-4);text-align:center;color:var(--dim)}
+  .view-state b{display:block;color:var(--text);font-size:var(--fs-l);font-weight:650;margin-bottom:6px}
+  .view-state .ico{width:52px;height:52px;border-radius:99px;display:grid;place-items:center;margin:0 auto 14px;background:var(--accent-bg);color:var(--accent-text)}
+  .view-state .ico svg{width:24px;height:24px}
+  .view-state.error .ico{background:var(--danger-bg);color:var(--danger-text)}
+  .view-state p{margin:0 auto;max-width:520px;font-size:var(--fs-s)}
+  .view-state .cta{justify-content:center}
+  .skels{padding:14px 16px}
+  .skels .skel{margin:10px 0}
+
+  /* ---- API key modal ---- */
+  .keyform{display:grid;gap:10px;margin-top:12px}
+  .keyform input{height:36px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--raised);width:100%;font-family:var(--mono)}
+  .keyform .err{color:var(--danger-text);font-size:var(--fs-s);min-height:18px}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+    .stage .dot,.conn .dot{animation:none}
+    .skel{animation:none;background:var(--muted-bg)}
+    .over{transition:none}
+    .ws.open .detail{animation:none}
+    .toast{animation:none}
+    .iconbtn.spin svg{animation:none}
+  }
+
+  .placeholder{padding:var(--sp-7) var(--sp-4);text-align:center;color:var(--faint)}
+  .placeholder b{display:block;color:var(--text);font-size:var(--fs-l);margin-bottom:6px}
+
+  @media (max-width:720px){
+    .topbar-in{padding:8px var(--sp-4)}
+    .wrap{padding-inline:var(--sp-4)}
+    .brand span.name{display:none}
+    .updated{display:none}
+    .stage small{display:none}
+    .tile .v{font-size:var(--fs-xl)} .tile.hero .v{font-size:var(--fs-2xl)}
+    .dhead{padding:14px 16px} .dbody{padding:14px 16px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 4.5h12v8H2z"/><path d="M2 4.5l6 4.5 6-4.5"/></svg>
+      </span>
+      <span class="name">Inbox Document Router</span>
+    </div>
+    <span class="chip" id="vert" title="vertical">…</span>
+    <span class="chip" id="rv" title="rules version">…</span>
+    <span class="stage tone-muted" id="stage"><span class="dot"></span><span id="stage-text">…</span></span>
+    <span class="spacer"></span>
+    <span class="updated" id="updated"></span>
+    <button class="iconbtn" id="poll" title="Auto-refresh every 15s — click to pause (p)" aria-pressed="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
+      <span id="poll-lbl">Auto</span>
+    </button>
+    <button class="iconbtn" id="refresh" title="Refresh (shift+R)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>
+      <span>Refresh</span>
+    </button>
+    <button class="iconbtn" id="theme" title="Theme: system"></button>
+  </div>
+</header>
+
+<div class="conn" id="conn" role="alert"><div class="in"><span class="dot" aria-hidden="true"></span><span id="conn-text">Connection to the service lost — retrying…</span><button class="btn" id="conn-retry">Retry now</button></div></div>
+
+<div class="wrap">
+  <div class="tiles" id="tiles"></div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Views">
+    <button class="on" role="tab" aria-selected="true" aria-controls="view" data-t="queue">Review queue <span class="count" id="qcount" aria-label="open items">–</span></button>
+    <button role="tab" aria-selected="false" aria-controls="view" data-t="activity">Activity</button>
+    <button role="tab" aria-selected="false" aria-controls="view" data-t="routing">Routing</button>
+    <button role="tab" aria-selected="false" aria-controls="view" data-t="rules">Rules</button>
+  </nav>
+  <div id="view" role="tabpanel"></div>
+</div>
+
+<div class="over-back" id="over-back"></div>
+<aside class="over" id="over" role="dialog" aria-modal="true" aria-label="Email detail">
+  <div class="over-head" id="over-head"></div>
+  <div class="over-body" id="over-body"></div>
+</aside>
+
+<dialog id="keys" class="small-dialog">
+  <div class="dhead"><div class="title">Keyboard shortcuts</div>
+    <button class="btn gho" onclick="document.getElementById('keys').close()">Close</button></div>
+  <div class="dbody">
+    <div class="keys">
+      <div><kbd>j</kbd> <kbd>↓</kbd></div><div>Next item</div>
+      <div><kbd>k</kbd> <kbd>↑</kbd></div><div>Previous item</div>
+      <div><kbd>Enter</kbd> <kbd>r</kbd></div><div>Focus the identifier field</div>
+      <div><kbd>Ctrl</kbd>+<kbd>Enter</kbd></div><div>Release (while in the form)</div>
+      <div><kbd>d</kbd></div><div>Dismiss the selected item</div>
+      <div><kbd>x</kbd></div><div>Tick / untick the selected item</div>
+      <div><kbd>/</kbd></div><div>Focus search</div>
+      <div><kbd>Esc</kbd></div><div>Clear search · back to the list · close a panel</div>
+      <div><kbd>Shift</kbd>+<kbd>R</kbd></div><div>Refresh now</div>
+      <div><kbd>p</kbd></div><div>Pause / resume auto-refresh</div>
+      <div><kbd>Enter</kbd> <kbd>Space</kbd></div><div>Open the focused Activity row</div>
+      <div><kbd>Tab</kbd></div><div>Move through a panel (focus stays inside it)</div>
+      <div><kbd>Ctrl</kbd>+<kbd>Enter</kbd></div><div>Run the rules tester (while in its form)</div>
+      <div><kbd>?</kbd></div><div>This panel</div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="confirm" class="small-dialog">
+  <div class="dhead"><div class="title" id="confirm-title"></div></div>
+  <div class="dbody"><div id="confirm-body" class="dim"></div>
+    <div class="cta"><button class="btn gho" id="confirm-no">Cancel</button><button class="btn pri" id="confirm-yes">Confirm</button></div>
+  </div>
+</dialog>
+
+<dialog id="keydlg" class="small-dialog" aria-labelledby="keydlg-title">
+  <div class="dhead"><div class="title" id="keydlg-title">This service needs an API key</div></div>
+  <div class="dbody">
+    <div class="dim" style="font-size:var(--fs-s)">The service was started with <span class="mono">INGESTION_API_KEY</span> set, so every request must carry it. Ask whoever runs the service for the value. It is kept only in this tab's session storage — never written to disk, never sent anywhere but this service.</div>
+    <form class="keyform" id="keyform" autocomplete="off">
+      <label for="keyinput" class="sr-only">API key</label>
+      <input id="keyinput" type="password" placeholder="paste the key" autocomplete="off" spellcheck="false">
+      <div class="err" id="keyerr" aria-live="polite"></div>
+      <div class="cta"><button class="btn gho" type="button" id="keycancel">Cancel</button><button class="btn pri" type="submit">Use this key</button></div>
+    </form>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<script>
+/* ---------------------------------------------------------------- utils -- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtInt = n => (n ?? 0).toLocaleString();
+const fmtBytes = n => n == null ? '—' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(2) + ' MB';
+const fmtTime = iso => { if(!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString(); };
+
+/* ---------------------------------------------------------------- theme -- */
+// Three states: system (no attribute), light, dark. The pick is a per-browser
+// convenience; storage may be unavailable (private window, locked-down VPN
+// box), so every touch is guarded and the page renders fine without it.
+const THEME_ORDER = ['system', 'light', 'dark'];
+const THEME_ICON = {
+  system: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3" width="13" height="8.5" rx="1.5"/><path d="M5.5 14h5"/></svg>',
+  light:  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>',
+  dark:   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/></svg>',
+};
+function getTheme(){ try { return localStorage.getItem('idr_theme') || 'system'; } catch(e){ return 'system'; } }
+function applyTheme(t){
+  if(t === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  const b = $('#theme');
+  b.innerHTML = THEME_ICON[t] + `<span>${t[0].toUpperCase() + t.slice(1)}</span>`;
+  b.title = 'Theme: ' + t + ' (click to change)';
+}
+function cycleTheme(){
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(getTheme()) + 1) % THEME_ORDER.length];
+  try { localStorage.setItem('idr_theme', next); } catch(e){}
+  applyTheme(next);
+}
+applyTheme(getTheme());
+$('#theme').onclick = cycleTheme;
+
+/* ---------------------------------------------------------------- toast -- */
+function toast(msg, opts){
+  const o = Object.assign({kind:'', title:'', ttl: 4500}, opts || {});
+  const el = document.createElement('div');
+  el.className = 'toast' + (o.kind ? ' ' + o.kind : '');
+  el.innerHTML = `<div>${o.title ? `<b>${esc(o.title)}</b><br>` : ''}${esc(msg)}</div><button aria-label="Dismiss notification">&times;</button>`;
+  el.querySelector('button').onclick = () => el.remove();
+  $('#toasts').appendChild(el);
+  if(o.ttl) setTimeout(() => el.remove(), o.ttl);
+}
+const toastError = (msg, title) => toast(msg, {kind:'error', title: title || 'Something went wrong', ttl: 8000});
+
+/* ----------------------------------------------------------------- api -- */
+// When INGESTION_API_KEY is set on the service, every /api call needs the
+// header. The key is asked for once and kept in sessionStorage — the
+// operator's tab only, never written into this page and never persisted to
+// disk. With no key configured, none of this fires.
+function apiKey(){ try { return sessionStorage.getItem('idr_key') || ''; } catch(e){ return ''; } }
+function setKey(v){ try { sessionStorage.setItem('idr_key', v); } catch(e){} }
+
+// One pending key request at a time: if several calls 401 together they all
+// wait on the same modal. Resolves with the key, or null if the user cancels.
+let KEY_PENDING = null;
+function requestKey(message){
+  if(KEY_PENDING) return KEY_PENDING;
+  const dlg = $('#keydlg'), inp = $('#keyinput'), err = $('#keyerr');
+  err.textContent = message || '';
+  inp.value = '';
+  dlg.showModal(); inp.focus();
+  KEY_PENDING = new Promise(res => {
+    const done = v => { dlg.close(); $('#keyform').onsubmit = null; $('#keycancel').onclick = null; dlg.oncancel = null; KEY_PENDING = null; res(v); };
+    $('#keyform').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if(!v){ err.textContent = 'Paste the key first.'; return; } setKey(v); done(v); };
+    $('#keycancel').onclick = () => done(null);
+    dlg.oncancel = e => { e.preventDefault(); done(null); };
+  });
+  return KEY_PENDING;
+}
+
+class ConnectionError extends Error { constructor(m){ super(m); this.connection = true; } }
+class AuthCancelled extends Error { constructor(){ super('No API key given'); this.auth = true; } }
+
+async function api(url, options){
+  const opts = Object.assign({headers:{}}, options || {});
+  const k = apiKey();
+  if(k) opts.headers['x-api-key'] = k;
+  let r;
+  try { r = await fetch(url, opts); }
+  catch(e){ connLost(e.message); throw new ConnectionError('The service is not reachable'); }
+  // A wrong or missing key is a user problem: ask, retry, ask again with the
+  // reason if it is still refused. Never leave a half-loaded page behind.
+  let attempts = 0;
+  while(r.status === 401 && attempts < 3){
+    const key = await requestKey(attempts ? 'That key was not accepted — check it and try again.' : '');
+    if(!key) throw new AuthCancelled();
+    opts.headers['x-api-key'] = key;
+    try { r = await fetch(url, opts); } catch(e){ connLost(e.message); throw new ConnectionError('The service is not reachable'); }
+    attempts++;
+  }
+  if(r.status >= 500){ connLost(`HTTP ${r.status}`); throw new ConnectionError(`The service answered ${r.status}`); }
+  connOk();
+  return r;
+}
+async function get(u){
+  const r = await api(u);
+  if(!r.ok){
+    let detail = r.statusText;
+    try { detail = (await r.json()).detail || detail; } catch(e){}
+    throw new Error(`${u}: ${detail}`);
+  }
+  return r.json();
+}
+
+/* ------------------------------------------------------ connection state -- */
+const CONN = { down: false, timer: null, since: null };
+function connLost(why){
+  if(!CONN.down){ CONN.down = true; CONN.since = Date.now(); $('#conn').classList.add('on'); }
+  $('#conn-text').textContent = `Connection to the service lost (${why}). Retrying every 5 seconds — nothing you have typed is lost.`;
+  if(!CONN.timer) CONN.timer = setInterval(connProbe, 5000);
+}
+function connOk(){
+  if(!CONN.down) return;
+  CONN.down = false; clearInterval(CONN.timer); CONN.timer = null;
+  $('#conn').classList.remove('on');
+  toast(`Reconnected after ${Math.round((Date.now() - CONN.since) / 1000)}s`, {kind:'ok', title:'Service is back'});
+  refresh();
+}
+async function connProbe(){
+  try {
+    const r = await fetch('/health', {cache:'no-store'});
+    if(r.ok) connOk();
+  } catch(e){}
+}
+
+/* --------------------------------------------------------------- labels -- */
+// One place that turns raw pipeline values into what an ops person reads.
+// Vocabulary comes from /api/meta so a freight deployment says "shipper code"
+// without touching this file. Raw values stay available in title attributes.
+let META = { labels: { identifier: 'identifier', account: 'account' }, rollout_mode: '', pilot_accounts: [] };
+const title = s => String(s || '').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+const cap = s => String(s || '').replace(/^\w/, c => c.toUpperCase());
+
+const L = {
+  decision(v){
+    return ({
+      uploaded: 'Filed', shadow_ok: 'Would file (shadow)', skipped_duplicate: 'Already filed',
+      skipped_redundant: 'Redundant copy', skipped_ignored: 'Ignored by rule',
+      skipped_not_in_pilot: 'Outside pilot', held: 'Held for review', failed: 'Delivery failed',
+      pending: 'Pending',
+    })[v] || title(v);
+  },
+  decisionTone(v){
+    return ({ uploaded:'ok', shadow_ok:'accent', held:'warn', failed:'danger' })[v] || 'muted';
+  },
+  status(v){
+    return ({
+      processed: 'Processed', partial: 'Partly held', held: 'Held', failed: 'Failed',
+      rejected: 'Rejected sender', duplicate: 'Duplicate email',
+    })[v] || title(v);
+  },
+  statusTone(v){
+    return ({ processed:'ok', partial:'warn', held:'warn', failed:'danger', rejected:'muted', duplicate:'muted' })[v] || 'muted';
+  },
+  kind(v){
+    const id = META.labels.identifier, acct = META.labels.account;
+    return ({
+      unknown_identifier: `Unknown ${id}`,
+      conflicting_identifier: `Conflicting ${id}s`,
+      missing_identifier: `No ${id} found`,
+      low_confidence_identifier: `Low-confidence ${id}`,
+      inactive_account: `Inactive ${acct}`,
+      unknown_doc_type: 'Unrecognised document type',
+      ambiguous_doc_type: 'Ambiguous document type',
+      corrupt_attachment: 'Unreadable attachment',
+      oversized_attachment: 'Oversized attachment',
+      unknown_sender: 'Unknown sender',
+      upload_failed: 'Delivery failed',
+      redundancy_value_mismatch: 'Copies disagree on totals',
+      invalid_rollout_mode: 'Invalid rollout mode',
+    })[v] || title(v);
+  },
+  kindTone(v){
+    return ({ upload_failed:'danger', corrupt_attachment:'danger', invalid_rollout_mode:'danger' })[v] || 'warn';
+  },
+  routeStatus(v){ return v === 'active' ? 'Active' : cap(v || 'inactive'); },
+  routeTone(v){ return v === 'active' ? 'ok' : 'warn'; },
+  docType(v){
+    if(!v) return 'Unclassified';
+    const dt = (META.doc_types || []).find(d => d.key === v);
+    return dt ? dt.label : title(v);
+  },
+  source(v){
+    return ({ filename:'filename', subject:'subject', pdf_body:'document body', csv_column:'CSV column',
+              txt_header:'text header', email_body:'email body', human_review:'human review' })[v] || title(v).toLowerCase();
+  },
+  mode(v){
+    return ({ shadow:'Shadow', corpus:'Corpus', pilot:'Pilot', live:'Live' })[v] || title(v);
+  },
+};
+const tag = (label, tone, raw) => `<span class="tag tone-${tone}" title="${esc(raw ?? label)}">${esc(label)}</span>`;
+const tagDecision = v => tag(L.decision(v), L.decisionTone(v), v);
+const tagStatus   = v => tag(L.status(v), L.statusTone(v), v);
+const tagKind     = v => tag(L.kind(v), L.kindTone(v), v);
+const tagRoute    = v => tag(L.routeStatus(v), L.routeTone(v), v);
+
+/* --------------------------------------------------------------- shell -- */
+let TAB = 'queue';
+
+function renderStage(mode){
+  const el = $('#stage'), txt = $('#stage-text');
+  el.className = 'stage';
+  if(mode === 'shadow' || mode === 'corpus'){
+    el.classList.add('tone-warn');
+    txt.innerHTML = `${esc(L.mode(mode))} <small>— nothing is being filed</small>`;
+    el.title = `rollout.mode = ${mode}: the full pipeline runs, the destination is never called`;
+  } else if(mode === 'pilot'){
+    const n = (META.pilot_accounts || []).length;
+    el.classList.add('tone-accent');
+    txt.innerHTML = `Pilot <small>— filing for ${n} ${META.labels.account}${n === 1 ? '' : 's'} only</small>`;
+    el.title = `rollout.mode = pilot: ${(META.pilot_accounts || []).join(', ') || 'no accounts listed'}`;
+  } else if(mode === 'live'){
+    el.classList.add('tone-ok');
+    txt.innerHTML = `Live <small>— documents are being filed</small>`;
+    el.title = 'rollout.mode = live';
+  } else {
+    el.classList.add('tone-muted');
+    txt.textContent = mode || '…';
+  }
+}
+
+async function loadMeta(){
+  META = await get('/api/meta');
+  $('#vert').textContent = META.vertical;
+  $('#vert').title = META.source_profile ? `vertical: ${META.vertical} · ${META.source_profile}` : `vertical: ${META.vertical}`;
+  $('#rv').innerHTML = `rules <span class="mono">v${esc(META.rules_version)}</span>`;
+  renderStage(META.rollout_mode);
+  document.title = `${cap(META.vertical)} — Inbox Document Router`;
+}
+
+let STATS = null;
+async function stats(){
+  const s = await get('/api/stats');
+  STATS = s;
+  const d = s.documents_by_decision || {};
+  const up = (d.uploaded||0) + (d.shadow_ok||0);
+  const sk = (d.skipped_duplicate||0)+(d.skipped_redundant||0)+(d.skipped_ignored||0)+(d.skipped_not_in_pilot||0);
+  const kinds = Object.keys(s.open_exceptions_by_kind||{}).length;
+  const open = s.open_exceptions || 0;
+  const byStatus = Object.entries(s.emails_by_status||{}).map(([k,v]) => `${v} ${L.status(k).toLowerCase()}`).join(' · ');
+  $('#tiles').innerHTML = `
+    <div class="tile hero ${open ? '' : 'clear'}">
+      <div class="k">Needs review</div>
+      <div class="v num">${fmtInt(open)}</div>
+      <div class="n">${open ? `${kinds} distinct reason${kinds === 1 ? '' : 's'} — waiting on a person` : 'Queue is clear'}</div>
+    </div>
+    <div class="tile"><div class="k">Emails</div><div class="v num">${fmtInt(s.emails)}</div><div class="n">${esc(byStatus) || '—'}</div></div>
+    <div class="tile"><div class="k">Files assessed</div><div class="v num">${fmtInt(s.documents)}</div><div class="n">${fmtInt(up)} filed · ${fmtInt(sk)} skipped by rule</div></div>
+    <div class="tile"><div class="k">Straight through</div><div class="v num">${s.straight_through_rate}%</div><div class="n">files needing no human</div></div>`;
+  const qc = $('#qcount');
+  qc.textContent = open;
+  qc.classList.toggle('hot', open > 0);
+}
+
+/* --------------------------------------------------------------- views -- */
+/* ------------------------------------------------------------ activity -- */
+// Two jobs: scan for anything that went wrong, then look one email up.
+// Rows come from /api/emails in pages; search widens to every page so a
+// filename lookup never misses because the row was on page three.
+const A = { rows: [], total: 0, limit: 50, status: '', search: '', loading: false, opener: null };
+const ICON_CHEV = '<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>';
+const ICON_JUMP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>';
+const STATUS_ORDER = ['processed', 'partial', 'held', 'failed', 'duplicate', 'rejected'];
+
+// One marker per document — its decision tone, filename + outcome as tooltip.
+// Deliberately not journeyDots(): that draws the seven pipeline steps of ONE
+// file; this draws N files of one email.
+function fileStrip(docs, total){
+  if(!docs || !docs.length) return '<span class="fs"><span class="none">no files</span></span>';
+  const more = Math.max(0, (total || docs.length) - docs.length);
+  return `<span class="fs" role="group" aria-label="${docs.length} file${docs.length === 1 ? '' : 's'}">${docs.map(d => `<i class="tone-${L.decisionTone(d.decision)}" tabindex="0" role="img" aria-label="${esc(d.filename)}: ${esc(L.decision(d.decision))}" title="${esc((d.container_path ? d.container_path + '/' : '') + d.filename)} — ${esc(L.decision(d.decision))}"></i>`).join('')}${more ? `<span class="none" title="${more} more file${more === 1 ? '' : 's'} — open the email to see them">+${more}</span>` : ''}</span>`;
+}
+
+// "1 held, 2 uploaded" -> "1 held for review, 2 filed"
+function humaniseSummary(s){
+  return String(s || '').replace(/(\d+) ([a-z_]+)/g, (m, n, k) => `${n} ${L.decision(k).toLowerCase()}`);
+}
+
+async function fetchEmails(offset, limit){
+  const qs = new URLSearchParams({ limit, offset });
+  if(A.status) qs.set('status', A.status);
+  if(A.search.trim()) qs.set('q', A.search.trim());
+  return get('/api/emails?' + qs);
+}
+
+async function activity(){
+  renderActivityShell();
+  A.rows = []; A.total = 0;
+  await loadPage(true);
+}
+
+function renderActivityShell(){
+  if($('#act')) return;
+  $('#view').innerHTML = `
+    <div class="panel" id="act">
+      <div class="act-top">
+        <div class="search">${ICON_SEARCH}<input id="asearch" type="search" placeholder="Search subject, sender, message id, filename" autocomplete="off" value="${esc(A.search)}"></div>
+        <div class="chips" id="achips"></div>
+      </div>
+      <div class="scroll" id="alist"></div>
+      <div class="act-foot" id="afoot"></div>
+    </div>`;
+  const inp = $('#asearch');
+  let t;
+  inp.oninput = () => { A.search = inp.value; clearTimeout(t); t = setTimeout(applySearch, 180); };
+  inp.onkeydown = e => { if(e.key === 'Escape'){ inp.value = ''; A.search = ''; applySearch(); inp.blur(); } };
+}
+
+async function applySearch(){
+  // The server does the matching (subject, sender, message id, filenames),
+  // so a lookup is one query however large the inbox is.
+  A.rows = []; A.total = 0;
+  await loadPage(true);
+}
+
+async function loadPage(reset, all){
+  if(A.loading) return;
+  A.loading = true;
+  if(reset) renderSkeleton();
+  try {
+    const page = await fetchEmails(A.rows.length, A.limit);
+    A.total = page.total;
+    A.rows = A.rows.concat(page.items);
+  } catch(e){ toastError(e.message, 'Could not load activity'); }
+  finally { A.loading = false; }
+  renderActivityChips();
+  renderActivityList();
+}
+
+function renderSkeleton(){
+  $('#alist').innerHTML = `<table><thead><tr><th>Status</th><th>Subject</th><th>From</th><th>Files</th><th>Outcome</th></tr></thead><tbody>${
+    Array.from({length: 6}, () => `<tr><td><span class="skel w4"></span></td><td><span class="skel w1"></span><span class="skel w2"></span></td><td><span class="skel w3"></span></td><td><span class="skel w3"></span></td><td><span class="skel w1"></span></td></tr>`).join('')}</tbody></table>`;
+  $('#afoot').innerHTML = '<span>Loading…</span>';
+}
+
+function renderActivityChips(){
+  const by = (STATS && STATS.emails_by_status) || {};
+  const total = Object.values(by).reduce((a, b) => a + b, 0);
+  const kinds = STATUS_ORDER.filter(k => by[k]).concat(Object.keys(by).filter(k => !STATUS_ORDER.includes(k)));
+  $('#achips').innerHTML = [`<button class="fchip ${A.status ? '' : 'on'}" data-s="">All <span class="c">${total}</span></button>`]
+    .concat(kinds.map(k => `<button class="fchip ${A.status === k ? 'on' : ''}" data-s="${esc(k)}" title="${esc(k)}">${esc(L.status(k))} <span class="c">${by[k]}</span></button>`)).join('');
+  $('#achips').querySelectorAll('.fchip').forEach(b => b.onclick = async () => {
+    A.status = b.dataset.s; A.rows = []; A.total = 0; renderActivityChips(); await loadPage(true);
+  });
+}
+
+function renderActivityList(){
+  const q = A.search.trim().toLowerCase();
+  const rows = A.rows;
+  const foot = $('#afoot'), list = $('#alist');
+  if(!A.total && !A.status && !q){
+    list.innerHTML = '<div class="empty"><b>No emails yet</b>Nothing has been ingested on this deployment. The first email the workflow posts to /ingest/email will appear here.</div>';
+    foot.innerHTML = ''; return;
+  }
+  if(!rows.length){
+    list.innerHTML = `<div class="empty"><b>Nothing matches</b>${q ? `No email has “${esc(A.search.trim())}” in its subject, sender, message id or filenames` : `No emails with status “${esc(L.status(A.status))}”`}.</div>`;
+    foot.innerHTML = footText(rows.length); return;
+  }
+  list.innerHTML = `<table><thead><tr>
+      <th>Status</th><th>Subject</th><th>From</th><th>Files</th><th>Outcome</th>
+    </tr></thead><tbody>${rows.map(e => `
+      <tr class="row-link" data-id="${e.id}" tabindex="0" role="button">
+        <td>${tagStatus(e.status)}</td>
+        <td>${esc(e.subject) || '<span class="faint">(no subject)</span>'}
+            <div class="sub mono">${esc(e.message_id)}</div></td>
+        <td class="mono">${esc(e.sender)}</td>
+        <td>${fileStrip(e.documents, e.documents_total)}</td>
+        <td class="outcome">${esc(humaniseSummary(e.status_reason))}</td>
+      </tr>`).join('')}</tbody></table>`;
+  list.querySelectorAll('tr.row-link').forEach(r => {
+    const open = () => openEmail(+r.dataset.id, r);
+    r.onclick = open;
+    r.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(); } };
+  });
+  foot.innerHTML = footText(rows.length);
+  const more = $('#amore'); if(more) more.onclick = () => loadPage(false);
+}
+
+function footText(shown){
+  const loaded = A.rows.length, total = A.total;
+  const q = A.search.trim();
+  return `<span>showing ${loaded} of ${total}${q ? ' matching' : ''}${A.status ? ` ${esc(L.status(A.status).toLowerCase())}` : ''} email${total === 1 ? '' : 's'}, newest first</span>
+    ${loaded < total ? `<button class="btn" id="amore">Load ${Math.min(A.limit, total - loaded)} more</button>` : ''}`;
+}
+
+/* ------------------------------------------------------------ slide-over -- */
+function overOpen(){ return $('#over').classList.contains('on'); }
+
+function closeOver(){
+  $('#over').classList.remove('on'); $('#over-back').classList.remove('on');
+  document.body.style.overflow = '';
+  const o = A.opener; A.opener = null;
+  if(o && o.isConnected) o.focus();
+}
+
+function trapFocus(e){
+  const panel = $('#over');
+  const f = [...panel.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && el.offsetParent !== null);
+  if(!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+  else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+}
+
+const REVIEW_LABEL = { released: ['Released', 'ok'], dismissed: ['Dismissed', 'muted'], retried: ['Retried', 'accent'] };
+function tagAudit(a){
+  const v = a.outcome, fam = a.family;
+  if(fam === 'decision') return tagDecision(v);
+  if(fam === 'review'){ const r = REVIEW_LABEL[v] || [title(v), 'accent']; return tag(r[0], r[1], v); }
+  if(fam === 'status'){ if(v === 'ok') return tag('OK', 'ok', v); return tagStatus(v); }
+  // rows from before the serialiser carried a family
+  if(REVIEW_LABEL[v]) return tag(REVIEW_LABEL[v][0], REVIEW_LABEL[v][1], v);
+  if(v === 'ok') return tag('OK', 'ok', v);
+  return L.decision(v) !== title(v) ? tagDecision(v) : tagStatus(v);
+}
+
+async function openEmail(id, opener){
+  let d;
+  try { d = await get('/api/emails/' + id); } catch(e){ return toastError(e.message); }
+  A.opener = opener || document.activeElement;
+  const e = d.email;
+  const kindOf = {}; const excOf = {};
+  d.exceptions.forEach(x => { if(x.document_id){ kindOf[x.document_id] = kindOf[x.document_id] || x.kind; if(x.status === 'open') excOf[x.document_id] = x.id; } });
+  const problem = d.documents.findIndex(doc => doc.decision === 'held' || doc.decision === 'failed');
+  const openIdx = problem >= 0 ? problem : 0;
+
+  $('#over-head').innerHTML = `
+    <div style="min-width:0;flex:1">
+      <div class="title">${esc(e.subject) || '(no subject)'}</div>
+      <div class="meta">
+        <span>${tagStatus(e.status)}</span>
+        <span><b>${esc(e.sender)}</b></span>
+        <span class="mono">${esc(e.message_id)}</span>
+      </div>
+      <div class="meta">
+        <span>ran in <b>${esc(L.mode(e.rollout_mode))}</b></span>
+        <span>rules <b>v${esc(e.rules_version)}</b></span>
+        <span>received <b>${fmtTime(e.received_at)}</b></span>
+        <span>processed <b>${fmtTime(e.processed_at)}</b></span>
+      </div>
+      ${e.status_reason ? `<div class="sub" style="margin-top:6px">${esc(humaniseSummary(e.status_reason))}</div>` : ''}
+    </div>
+    <button class="btn gho" id="over-close" aria-label="Close">${ICON_X.replace('viewBox', 'width="14" height="14" viewBox')} Close</button>`;
+
+  $('#over-body').innerHTML = `
+    <h3>Documents (${d.documents.length})</h3>
+    ${d.documents.length ? d.documents.map((doc, i) => `
+      <details class="doc" ${i === openIdx ? 'open' : ''}>
+        <summary>${ICON_CHEV}<span class="fn">${doc.container_path ? `<span class="dir">${esc(doc.container_path)}/</span>` : ''}${esc(doc.filename)}</span>
+          ${tagDecision(doc.decision)}${doc.doc_type ? `<span class="dim" style="font-size:var(--fs-xs)">${esc(L.docType(doc.doc_type))}</span>` : ''}</summary>
+        <div class="inner">
+          ${excOf[doc.id] ? `<div class="jump"><button class="btn pri" data-jump="${excOf[doc.id]}">${ICON_JUMP} Open in Review queue</button></div>` : ''}
+          ${journeyRail(doc, kindOf[doc.id])}
+        </div>
+      </details>`).join('') : '<div class="empty"><b>No attachments</b>This email carried nothing to assess.</div>'}
+    <h3>Audit trail</h3>
+    <div class="tl">${d.audit.map(a => `
+      <div><b>${esc(title(a.stage))}</b> &nbsp;${tagAudit(a)}<span class="tl-fam" title="label family">${esc(a.family || '')}</span><span class="when">${fmtTime(a.ts)}</span>
+      <div class="sub">${esc(a.message)}</div></div>`).join('')}</div>`;
+
+  $('#over-close').onclick = closeOver;
+  $('#over-body').querySelectorAll('[data-jump]').forEach(b => b.onclick = () => jumpToQueue(+b.dataset.jump));
+  $('#over').classList.add('on'); $('#over-back').classList.add('on');
+  document.body.style.overflow = 'hidden';
+  $('#over-body').scrollTop = 0;
+  $('#over-close').focus();
+}
+
+// Cross-link: land on this exception in the Review queue, selected and ready.
+async function jumpToQueue(excId){
+  closeOver();
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === 'queue'));
+  TAB = 'queue';
+  Q.filter = 'all'; Q.search = ''; Q.sel = excId; Q.open = true;
+  await refresh();
+  if(!Q.rows.some(r => r.id === excId)){
+    toast('That item is no longer open — it was released or dismissed since.', {kind:'', title:'Not in the queue'});
+    return;
+  }
+  select(excId, true);
+  const i = $('#qident'); if(i && !i.disabled) i.focus();
+}
+
+/* ---------------------------------------------------------- file journey -- */
+// One picture of how far a file travelled and where it stopped. Takes any
+// document shape the API produces (queue exception `document`, email-detail
+// `documents[]`) plus the exception kind when known; everything is normalised
+// in journeyModel() so callers never depend on which endpoint they got it from.
+const J_STEPS = ['Received', 'Filtered', 'Read', 'Classified', 'Identified', 'Routed', 'Filed'];
+const ICON_TICK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>';
+const ICON_X = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l6 6M11 5l-6 6"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="4.5" y="4" width="2.5" height="8" rx="1"/><rect x="9" y="4" width="2.5" height="8" rx="1"/></svg>';
+const ICON_SKIP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l4 4-4 4M9 4l4 4-4 4"/></svg>';
+const ICON_EYE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
+const J_ICON = { done: ICON_TICK, held: ICON_PAUSE, failed: ICON_X, skip: ICON_SKIP, shadow: ICON_EYE, would: ICON_TICK, off: '' };
+const J_STATE_LABEL = { done: 'done', held: 'held here', failed: 'failed here', skip: 'skipped by rule', shadow: 'shadow', would: 'would file', off: 'not reached' };
+
+function journeyModel(raw, kind){
+  const d = raw || {};
+  const m = {
+    filename: d.filename || '', container_path: d.container_path || '', extension: d.extension || '',
+    size_bytes: d.size_bytes, sha256: d.sha256 || '',
+    decision: d.decision || '', decision_reason: d.decision_reason || d.reason || '',
+    doc_type: d.doc_type || null, doc_type_score: +d.doc_type_score || 0, doc_type_evidence: d.doc_type_evidence || '',
+    identifier_value: d.identifier_value || null, identifier_source: d.identifier_source || '',
+    identifier_confidence: +d.identifier_confidence || 0,
+    candidates: d.candidates || d.identifier_candidates || [],
+    statement_ref: d.statement_ref || null, account_id: d.account_id || null, account_name: d.account_name || null,
+    target_workflow: d.target_workflow || null, upload_ref: d.upload_ref || null, attempts: d.attempts || 0,
+    read_note: d.read_note || null,
+    kind: kind || d.exception_kind || d.exception || null,
+  };
+  // When the caller could not tell us why a file is held, read it off the fields.
+  if(!m.kind && m.decision === 'held'){
+    const r = m.decision_reason;
+    if(/could not be parsed|no extractable text|unreadable zip|password protected|member could not be read|nesting deeper/i.test(r)) m.kind = 'corrupt_attachment';
+    else if(/exceeds ignore\.max_bytes/i.test(r)) m.kind = 'oversized_attachment';
+    else if(/disagrees on totals/i.test(r)) m.kind = 'redundancy_value_mismatch';
+    else if(!m.doc_type) m.kind = /ambiguous/i.test(r) ? 'ambiguous_doc_type' : 'unknown_doc_type';
+    else if(/^conflicting/i.test(r)) m.kind = 'conflicting_identifier';
+    else if(!m.identifier_value) m.kind = 'missing_identifier';
+    else if(/confidence/i.test(r) && !m.account_id) m.kind = 'low_confidence_identifier';
+    else if(/not in the routing table/i.test(r)) m.kind = 'unknown_identifier';
+    else if(/which is/i.test(r) && !m.account_id) m.kind = 'inactive_account';
+    else m.kind = 'held';
+  }
+  if(!m.kind && m.decision === 'failed') m.kind = 'upload_failed';
+  return m;
+}
+
+// Where the pipeline stopped (0-based step index) and in what state.
+function journeyStop(m){
+  const dec = m.decision;
+  if(dec === 'skipped_ignored') return { at: 1, state: 'skip' };
+  if(dec === 'held'){
+    switch(m.kind){
+      case 'oversized_attachment': return { at: 1, state: 'held' };
+      case 'corrupt_attachment': return { at: 2, state: 'held' };
+      case 'unknown_doc_type': case 'ambiguous_doc_type': return { at: 3, state: 'held' };
+      case 'conflicting_identifier': case 'missing_identifier': case 'low_confidence_identifier': return { at: 4, state: 'held' };
+      case 'unknown_identifier': case 'inactive_account': return { at: 5, state: 'held' };
+      case 'redundancy_value_mismatch': return { at: 6, state: 'held' };
+      default: return { at: !m.doc_type ? 3 : !m.identifier_value ? 4 : !m.account_id ? 5 : 6, state: 'held' };
+    }
+  }
+  if(dec === 'failed') return { at: 6, state: 'failed' };
+  if(dec === 'shadow_ok') return { at: 6, state: 'shadow' };
+  if(dec === 'uploaded') return { at: 6, state: 'done' };
+  if(dec === 'skipped_duplicate' || dec === 'skipped_redundant' || dec === 'skipped_not_in_pilot') return { at: 6, state: 'skip' };
+  if(dec === 'pending') return { at: 6, state: 'would' };
+  return { at: 6, state: m.account_id ? 'done' : 'off' };
+}
+
+// "filename~(?i)\b(remit|ra)[_\-] (+40); content~... (+50)" -> rows. Anything
+// that does not match the shape is kept verbatim as a raw row, never dropped.
+function parseEvidence(str){
+  const out = [];
+  if(!str) return out;
+  const re = /(filename|content|subject)~([\s\S]*?) \(\+(\d+(?:\.\d+)?)\)(?:; |$)/g;
+  let last = 0, mt;
+  while((mt = re.exec(str))){
+    const gap = str.slice(last, mt.index).replace(/^;\s*|;\s*$/g, '').trim();
+    if(gap) out.push({ raw: gap });
+    out.push({ source: mt[1], pattern: mt[2], weight: +mt[3] });
+    last = re.lastIndex;
+  }
+  const tail = str.slice(last).replace(/^;\s*/, '').trim();
+  if(tail) out.push({ raw: tail });
+  return out;
+}
+
+function meter(label, value, floor, max, fmt){
+  const lo = value < floor;
+  const pct = v => Math.max(0, Math.min(100, (v / max) * 100));
+  return `<div class="meter ${lo ? 'low' : ''}"><span class="lbl">${esc(label)}</span>
+    <span class="track"><span class="fill" style="width:${pct(value)}%"></span><span class="tick" style="left:${pct(floor)}%" data-l="${esc(fmt(floor))}"></span></span>
+    <span class="val">${esc(fmt(value))}</span><span>${lo ? 'below' : 'above'} the ${label === 'Confidence' ? 'floor' : 'minimum'}</span></div>`;
+}
+
+function signalRows(evidence){
+  const rows = parseEvidence(evidence);
+  if(!rows.length) return '';
+  const maxW = Math.max(1, ...rows.map(r => r.weight || 0));
+  return `<div class="sigs">${rows.map(r => r.raw != null
+    ? `<div class="sig raw" title="unparsed evidence, shown as recorded">${esc(r.raw)}</div>`
+    : sigRow(r.source, r.pattern, r.weight, maxW)).join('')}</div>`;
+}
+
+function candidateRows(m, meta){
+  const cs = m.candidates || [];
+  if(!cs.length) return '';
+  const distinct = [...new Set(cs.map(c => c.value))];
+  const cls = v => distinct.length > 1 ? (distinct.indexOf(v) === 0 ? 'a' : 'b') : (cs.find(c => c.value === v && c.confidence >= meta.confidence_floor) ? 'ok' : 'low');
+  return `<div class="cand" style="--floor:${Math.round(meta.confidence_floor * 100)}%">${cs.map(c => `
+      <span class="v ${cls(c.value)}" title="${esc(c.raw && c.raw !== c.value ? 'raw: ' + c.raw : c.value)}">${esc(c.value)}</span>
+      <span class="m"><span class="bar ${c.confidence < meta.confidence_floor ? 'low' : ''}"><i style="width:${Math.round(c.confidence * 100)}%"></i></span>
+        <span class="num">${c.confidence}</span> · ${esc(L.source(c.source))}</span>`).join('')}</div>
+    ${distinct.length > 1 ? `<div class="conflict" style="color:var(--danger-text)">${distinct.length} different values in one file — it cannot belong to one ${esc(meta.labels.account)}.</div>` : ''}`;
+}
+
+function journeySteps(m, meta){
+  const stop = journeyStop(m);
+  const dt = (meta.doc_types || []).find(t => t.key === m.doc_type);
+  const minScore = dt ? +dt.min_score : +meta.min_classification_score;
+  const floor = +meta.confidence_floor;
+  const path = (m.container_path ? m.container_path + '/' : '') + m.filename;
+  const conflict = m.kind === 'conflicting_identifier';
+  const ext = (m.extension || '').replace('.', '').toUpperCase();
+  const readAs = ext === 'PDF' ? 'PDF text extracted' : ext === 'CSV' || ext === 'TSV' ? 'CSV rows parsed' : ext ? `${ext} read as text` : 'read';
+
+  const steps = [
+    { title: 'Received', body: `<span class="mono">${esc(path)}</span> · ${fmtBytes(m.size_bytes)}${m.extension ? ' · ' + esc(m.extension) : ''}${m.sha256 ? ` · sha <span class="mono">${esc(m.sha256.slice(0, 12))}</span>` : ''}` },
+    { title: 'Filtered', body: stop.at === 1
+        ? esc(m.decision_reason || 'dropped by an ignore rule')
+        : 'Passed the ignore rules — not a signature, artefact or size outlier' },
+    { title: 'Read', body: stop.at === 2 ? esc(m.decision_reason || 'could not be read') : (m.read_note ? esc(m.read_note) : `Parsed cleanly · ${readAs}`) },
+    { title: 'Classified', body: stop.at === 3
+        ? `${esc(m.decision_reason || 'no document profile matched')}${signalRows(m.doc_type_evidence)}`
+        : stop.at < 3 ? ''
+        : `${esc(L.docType(m.doc_type))}${m.target_workflow ? ` <span class="dim">→ ${esc(m.target_workflow)}</span>` : ''}
+           ${m.doc_type ? meter('Score', m.doc_type_score, minScore, Math.max(m.doc_type_score, minScore) * 1.15, v => String(Math.round(v))) : ''}
+           ${signalRows(m.doc_type_evidence)}` },
+    { title: 'Identified', body: stop.at === 4
+        ? `${conflict ? '' : esc(m.decision_reason)}
+           ${m.kind === 'low_confidence_identifier' && m.identifier_value ? `<div><b class="mono">${esc(m.identifier_value)}</b> · via ${esc(L.source(m.identifier_source))}</div>${meter('Confidence', m.identifier_confidence, floor, 1, v => v.toFixed(2))}` : ''}
+           ${candidateRows(m, meta)}`
+        : stop.at < 4
+          ? (m.candidates.length
+              ? `<span class="faint">${m.candidates.length} ${esc(meta.labels.identifier)} candidate${m.candidates.length === 1 ? '' : 's'} found but not acted on — the file stopped earlier</span>${candidateRows(m, meta)}`
+              : '')
+        : m.identifier_value
+          ? `<b class="mono">${esc(m.identifier_value)}</b> · via ${esc(L.source(m.identifier_source))}
+             ${meter('Confidence', m.identifier_confidence, floor, 1, v => v.toFixed(2))}
+             ${m.candidates.length > 1 ? candidateRows(m, meta) : ''}`
+          : `<span class="faint">no ${esc(meta.labels.identifier)} needed</span>` },
+    { title: 'Routed', body: stop.at === 5
+        ? esc(m.decision_reason)
+        : m.account_id ? `<b>${esc(m.account_id)}</b>${m.account_name ? ' · ' + esc(m.account_name) : ''} <span class="dim">· from the routing table</span>` : '' },
+    { title: 'Filed', body: filedBody(m, stop, meta) },
+  ];
+  return steps.map((s, i) => {
+    let state;
+    if(i < stop.at) state = 'done';
+    else if(i === stop.at) state = stop.state;
+    else state = 'off';
+    return { ...s, state, focal: i === stop.at, index: i };
+  });
+}
+
+function filedBody(m, stop, meta){
+  switch(m.decision){
+    case 'uploaded': return `Filed to <b>${esc(m.account_id || '')}</b>${m.target_workflow ? ` / ${esc(m.target_workflow)}` : ''} via <b>${esc(meta.destination || 'destination')}</b>${m.upload_ref ? ` · ref <span class="mono">${esc(m.upload_ref)}</span>` : ''}${m.attempts > 1 ? ` · after ${m.attempts} attempts` : ''}`;
+    case 'shadow_ok': return `Would file to <b>${esc(m.account_id || '')}</b>${m.target_workflow ? ` / ${esc(m.target_workflow)}` : ''} via ${esc(meta.destination || 'destination')} — shadow mode, no call made`;
+    case 'skipped_duplicate': return `Not sent — ${esc(m.decision_reason || 'already filed')}`;
+    case 'skipped_redundant': return `Not sent — ${esc(m.decision_reason || 'redundant copy')}`;
+    case 'skipped_not_in_pilot': return `Not sent — ${esc(m.decision_reason || 'outside the pilot accounts')}`;
+    case 'failed': return esc(m.decision_reason || 'delivery failed');
+    case 'held': return stop.at === 6 ? esc(m.decision_reason) : '';
+    case 'pending': return `All guardrails passed — would file to <b>${esc(m.account_id || '')}</b>${m.target_workflow ? ` / ${esc(m.target_workflow)}` : ''} via ${esc(meta.destination || 'destination')}`;
+    default: return m.decision ? esc(m.decision_reason || m.decision) : '';
+  }
+}
+
+function journeyRail(raw, kind, opts){
+  const meta = (opts && opts.meta) || META;
+  const m = journeyModel(raw, kind);
+  const steps = journeySteps(m, meta);
+  const stop = steps.find(s => s.focal);
+  const reached = steps.filter(s => s.state !== 'off').length;
+  const summary = stop.state === 'done' ? 'travelled all seven steps and was filed'
+    : stop.state === 'would' ? 'passed every guardrail — would be filed'
+    : stop.state === 'shadow' ? 'travelled all seven steps — delivery withheld by shadow mode'
+    : stop.state === 'skip' ? `stopped at step ${stop.index + 1} by rule`
+    : `stopped at step ${stop.index + 1} of 7 — ${stop.state === 'failed' ? 'delivery failed' : 'waiting on a person'}`;
+  return `<div class="jr" data-decision="${esc(m.decision)}" data-kind="${esc(m.kind || '')}">
+    <h5><span>File journey</span><span class="sum">${esc(summary)}</span></h5>
+    ${steps.map((s, i) => `
+      <div class="js ${s.state} ${s.focal ? 'stop' : ''}">
+        <div class="node"><span class="dot">${s.state === 'off' ? i + 1 : J_ICON[s.state]}</span>${i < steps.length - 1 ? '<span class="line"></span>' : ''}</div>
+        <div class="body">
+          <div class="t">${esc(s.title)}<span class="st">${esc(J_STATE_LABEL[s.state])}</span>${s.focal && s.state !== 'done' && s.state !== 'off' && s.state !== 'would' ? `<span class="stop-lbl">← ${s.state === 'skip' ? 'rule applied here' : s.state === 'shadow' ? 'stopped by design' : 'stopped here'}</span>` : ''}</div>
+          ${s.body ? `<div class="d">${s.body}</div>` : ''}
+        </div>
+      </div>`).join('')}
+  </div>`;
+}
+
+// Compact variant for list rows: seven dots, a tooltip each.
+function journeyDots(raw, kind, opts){
+  const meta = (opts && opts.meta) || META;
+  const steps = journeySteps(journeyModel(raw, kind), meta);
+  const text = s => `${s.index + 1}. ${s.title} — ${J_STATE_LABEL[s.state]}`;
+  return `<span class="jd" title="${esc(steps.map(text).join('\n'))}">${steps.map((s, i) =>
+    `<i class="${s.state}" title="${esc(text(s))}"></i>${i < steps.length - 1 ? `<b class="${s.state === 'done' && steps[i + 1].state !== 'off' ? 'done' : (steps[i + 1].state === 'off' ? 'off' : '')}"></b>` : ''}`).join('')}</span>`;
+}
+
+/* ------------------------------------------------------- review queue -- */
+// A two-pane workspace: the rail lists open exceptions, the pane shows the one
+// selected. Everything here is keyboard-first so a reviewer can clear a queue
+// without reaching for the mouse.
+// Paged the way Activity is: the server filters (kind, q) and pages; the
+// chips count the whole open queue; the list grows with "load more".
+const Q = { rows: [], total: 0, byKind: {}, limit: 100, routing: [], filter: 'all', search: '', sel: null, checked: new Set(), open: false, busy: false, loading: false };
+const CAN_RELEASE_MODES = ['pilot', 'live'];
+const ICON_LOCK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+const ICON_SEARCH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 7"/></svg>';
+
+function parseTs(iso){ if(!iso) return null; const d = new Date(iso); return isNaN(d) ? null : d; }
+function age(iso){
+  const d = parseTs(iso); if(!d) return '';
+  const s = Math.max(0, (Date.now() - d) / 1000);
+  if(s < 60) return 'now';
+  if(s < 3600) return Math.floor(s / 60) + 'm';
+  if(s < 86400) return Math.floor(s / 3600) + 'h';
+  return Math.floor(s / 86400) + 'd';
+}
+const m_statement = d => d.statement_ref || '—';
+const heldSince = x => { const d = parseTs(x.created_at); return d ? d.toLocaleString() : esc(x.created_at || '—'); };
+const fileOf = x => x.document ? (x.document.filename || '').split('/').pop() : '';
+const pathOf = x => x.document ? (x.document.container_path ? x.document.container_path + '/' : '') + x.document.filename : '';
+const canRelease = () => CAN_RELEASE_MODES.includes(META.rollout_mode);
+
+function filteredRows(){ return Q.rows; }
+
+async function fetchQueue(offset){
+  const qs = new URLSearchParams({ status: 'open', limit: Q.limit, offset });
+  if(Q.filter !== 'all') qs.set('kind', Q.filter);
+  if(Q.search.trim()) qs.set('q', Q.search.trim());
+  if(Q.sel && !Q.rows.some(r => r.id === Q.sel)) qs.set('focus_id', Q.sel);
+  return get('/api/exceptions?' + qs);
+}
+
+async function loadMoreQueue(){
+  if(Q.loading || Q.rows.length >= Q.total) return;
+  Q.loading = true;
+  try {
+    const page = await fetchQueue(Q.rows.length);
+    const have = new Set(Q.rows.map(r => r.id));
+    Q.rows = Q.rows.concat(page.items.filter(r => !have.has(r.id)));
+    Q.total = page.total; Q.byKind = page.by_kind || {};
+  } catch(e){ toastError(e.message, 'Could not load more'); }
+  finally { Q.loading = false; }
+  renderList();
+}
+
+async function queue(){
+  const [page, routing] = await Promise.all([fetchQueue(0), get('/api/routing-map')]);
+  Q.rows = page.items; Q.total = page.total; Q.byKind = page.by_kind || {}; Q.routing = routing;
+  const ids = new Set(Q.rows.map(r => r.id));
+  Q.checked = new Set([...Q.checked].filter(id => ids.has(id)));
+  if(!ids.has(Q.sel)) Q.sel = null;
+  const openTotal = Object.values(Q.byKind).reduce((a, b) => a + b, 0);
+  if(Q.filter !== 'all' && !Q.byKind[Q.filter]) Q.filter = 'all';
+  if(!openTotal){ Q.open = false; return renderQueueEmpty(); }
+  renderWorkspace();
+}
+
+let qSearchTimer = null;
+function queueReload(){
+  Q.rows = []; Q.total = 0;
+  renderWorkspace();                          // chips + "loading" immediately
+  fetchQueue(0).then(page => {
+    Q.rows = page.items; Q.total = page.total; Q.byKind = page.by_kind || {};
+    ensureSelection(); renderList(); renderDetail();
+  }).catch(e => toastError(e.message, 'Could not load the queue'));
+}
+
+function renderQueueEmpty(){
+  const s = STATS || {};
+  const d = s.documents_by_decision || {};
+  const auto = (d.uploaded||0) + (d.shadow_ok||0) + (d.skipped_duplicate||0) + (d.skipped_redundant||0) + (d.skipped_ignored||0) + (d.skipped_not_in_pilot||0);
+  $('#view').innerHTML = `<div class="panel"><div class="allclear">
+      <div class="ico">${ICON_CHECK}</div>
+      <h2>Queue is clear</h2>
+      <p>Nothing is waiting on a person. New items appear here the moment the engine holds one.</p>
+      <div class="stats">
+        <div><b class="num">${s.straight_through_rate != null ? s.straight_through_rate + '%' : '—'}</b><span>straight through</span></div>
+        <div><b class="num">${fmtInt(auto)}</b><span>files handled without a human</span></div>
+        <div><b class="num">${fmtInt(s.emails)}</b><span>emails processed</span></div>
+      </div></div></div>`;
+}
+
+function renderWorkspace(){
+  if(!$('#ws')){
+    $('#view').innerHTML = `
+      <div class="ws" id="ws">
+        <aside class="rail">
+          <div class="rail-top">
+            <div class="search">${ICON_SEARCH}<input id="qsearch" type="search" placeholder="Search filename, subject, ${esc(META.labels.identifier)}" autocomplete="off"><kbd>/</kbd></div>
+            <div class="chips" id="qchips"></div>
+            <div class="bulk" id="qbulk"></div>
+          </div>
+          <div class="list" id="qlist" role="listbox" tabindex="0"></div>
+        </aside>
+        <section class="detail" id="qdetail"></section>
+      </div>`;
+    const inp = $('#qsearch');
+    inp.value = Q.search;
+    inp.oninput = () => { Q.search = inp.value; clearTimeout(qSearchTimer); qSearchTimer = setTimeout(queueReload, 180); };
+  }
+  ensureSelection();
+  renderList();
+  renderDetail();
+  fitWorkspace();
+}
+
+function ensureSelection(){
+  const list = filteredRows();
+  if(!list.some(r => r.id === Q.sel)) Q.sel = list.length ? list[0].id : null;
+}
+
+function renderList(){
+  const list = filteredRows();
+  const counts = Q.byKind, openTotal = Object.values(counts).reduce((a, b) => a + b, 0);
+  const kinds = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+  $('#qchips').innerHTML = [`<button class="fchip ${Q.filter === 'all' ? 'on' : ''}" data-k="all">All <span class="c">${openTotal}</span></button>`]
+    .concat(kinds.map(k => `<button class="fchip ${Q.filter === k ? 'on' : ''}" data-k="${esc(k)}" title="${esc(k)}">${esc(L.kind(k))} <span class="c">${counts[k]}</span></button>`)).join('');
+  $('#qchips').querySelectorAll('.fchip').forEach(b => b.onclick = () => { Q.filter = b.dataset.k; queueReload(); });
+
+  const inList = list.filter(x => Q.checked.has(x.id)).length;
+  const allChecked = list.length > 0 && inList === list.length;
+  $('#qbulk').innerHTML = `
+    <label><input type="checkbox" id="qall" ${allChecked ? 'checked' : ''} ${list.length ? '' : 'disabled'}> Select all loaded${list.length ? ` (${list.length})` : ''}</label>
+    ${Q.checked.size ? `<button class="btn" id="qbulkbtn">Dismiss ${Q.checked.size} selected</button>` : ''}`;
+  $('#qall').onchange = e => { list.forEach(x => e.target.checked ? Q.checked.add(x.id) : Q.checked.delete(x.id)); renderList(); };
+  const bb = $('#qbulkbtn'); if(bb) bb.onclick = bulkDismiss;
+
+  if(!list.length){
+    $('#qlist').innerHTML = Q.total === 0 && !Q.loading && (Q.search || Q.filter !== 'all')
+      ? `<div class="none">Nothing matches${Q.search ? ` “${esc(Q.search)}”` : ''}${Q.filter !== 'all' ? ` under ${esc(L.kind(Q.filter))}` : ''}.</div>`
+      : `<div class="skels"><span class="skel w1"></span><span class="skel w2"></span><span class="skel w1"></span><span class="skel w2"></span></div>`;
+    return;
+  }
+  $('#qlist').innerHTML = list.map(x => {
+    const releasable = !!(x.document && x.document.releasable);
+    return `<div class="row ${x.id === Q.sel ? 'sel' : ''}" data-id="${x.id}" role="option" aria-selected="${x.id === Q.sel}">
+      <input type="checkbox" ${Q.checked.has(x.id) ? 'checked' : ''} aria-label="select">
+      <div style="min-width:0">
+        <div>${tagKind(x.kind)}</div>
+        <div class="fn" title="${esc(pathOf(x))}">${esc(fileOf(x) || (x.email ? x.email.sender : '')) || '<span class="faint">(no file)</span>'}</div>
+        <div class="sj" title="${esc(x.email ? x.email.subject : '')}">${esc(x.email ? x.email.subject : '')}</div>
+      </div>
+      <div class="rt"><span class="age" title="${esc(x.created_at)}">${age(x.created_at)}</span>
+        ${releasable ? '' : `<span class="lock" title="No stored bytes — can be dismissed, not released">${ICON_LOCK}</span>`}</div>
+    </div>`;
+  }).join('') + `<div class="act-foot" style="border-top:0"><span>showing ${list.length} of ${Q.total}</span>${Q.rows.length < Q.total ? `<button class="btn" id="qmore" ${Q.loading ? 'disabled' : ''}>Load ${Math.min(Q.limit, Q.total - Q.rows.length)} more</button>` : ''}</div>`;
+  $('#qlist').querySelectorAll('.row').forEach(r => {
+    const id = +r.dataset.id;
+    r.onclick = e => { if(e.target.type === 'checkbox') return; select(id, true); };
+    r.querySelector('input').onchange = e => { e.target.checked ? Q.checked.add(id) : Q.checked.delete(id); renderList(); };
+  });
+  const more = $('#qmore'); if(more) more.onclick = loadMoreQueue;
+}
+
+function select(id, openMobile){
+  Q.sel = id;
+  if(openMobile) Q.open = true;
+  renderList(); renderDetail();
+  const r = $('#qlist .row.sel'); if(r) r.scrollIntoView({block:'nearest'});
+}
+
+function move(delta){
+  const list = filteredRows(); if(!list.length) return;
+  const i = Math.max(0, list.findIndex(x => x.id === Q.sel));
+  if(delta > 0 && i >= list.length - 3 && Q.rows.length < Q.total) loadMoreQueue();
+  select(list[Math.min(list.length - 1, Math.max(0, i + delta))].id, false);
+}
+
+function lookupRoute(value){
+  const v = (value || '').trim().toLowerCase();
+  return v ? Q.routing.find(r => r.identifier_value.toLowerCase() === v) : null;
+}
+
+function renderDetail(){
+  const ws = $('#ws'); if(!ws) return;
+  ws.classList.toggle('open', Q.open);
+  const x = Q.rows.find(r => r.id === Q.sel);
+  const pane = $('#qdetail');
+  if(!x){ pane.innerHTML = `<div class="empty"><b>Nothing selected</b>Pick an item on the left.</div>`; return; }
+  const d = x.document, e = x.email || {};
+  const releasable = !!(d && d.releasable);
+  const modeOk = canRelease();
+  const dangerKinds = ['upload_failed', 'corrupt_attachment', 'invalid_rollout_mode'];
+
+  const back = `<button class="btn gho back" onclick="Q.open=false;renderDetail()">${ICON_BACK} Back to list</button>`;
+  const head = d ? `
+    <div class="dt-head">
+      <div style="min-width:0">
+        <div class="path">${d.container_path ? `<span class="dir">${esc(d.container_path)}/</span>` : ''}${esc(d.filename)}</div>
+        <div class="dt-meta">
+          <span>${fmtBytes(d.size_bytes)}</span><span>${esc(d.extension || '—')}</span><span title="sha256 prefix">sha ${esc(d.sha256 || '—')}</span>
+          <span>${esc(L.docType(d.doc_type))}</span>
+        </div>
+      </div>
+      <div>${tagDecision(d.decision)}</div>
+    </div>` : `
+    <div class="dt-head">
+      <div style="min-width:0"><div class="path">${esc(e.subject || '(no subject)')}</div>
+        <div class="dt-meta"><span>${esc(e.sender || '')}</span><span>no attachment involved</span></div></div>
+      <div>${tagKind(x.kind)}</div>
+    </div>`;
+
+  const why = `
+    <div class="block reason ${dangerKinds.includes(x.kind) ? 'danger' : ''}">
+      <div class="lbl">Why it stopped · ${esc(L.kind(x.kind))}</div><p>${esc(x.detail)}</p></div>
+    <div class="block action"><div class="lbl">Suggested action</div><p>${esc(x.suggested_action)}</p></div>`;
+
+  let form;
+  if(!d){
+    form = `<div class="form"><h5>Resolve</h5>
+      <div class="f full"><label for="qnote">Note (optional)</label><textarea id="qnote" rows="1" placeholder="Why this needs no action"></textarea></div>
+      <div class="actions"><span class="dim" style="font-size:var(--fs-s)">Nothing to file — this exception is about the email itself.</span><span class="spacer"></span>
+        <button class="btn" id="qdismiss">Dismiss</button></div></div>`;
+  } else {
+    const detected = d.doc_type && (META.doc_types || []).some(t => t.key === d.doc_type) ? d.doc_type : '';
+    const opts = [`<option value="" ${detected ? '' : 'selected'}>— choose a type —</option>`]
+      .concat((META.doc_types || []).map(t => `<option value="${esc(t.key)}" ${t.key === detected ? 'selected' : ''}>${esc(t.label)}</option>`)).join('');
+    const blocker = !releasable
+      ? `<div class="notice"><b>Cannot release.</b> No stored bytes for this file — ask the sender to resend it. It can only be dismissed.</div>`
+      : !modeOk
+      ? `<div class="notice"><b>Release is off in ${esc(L.mode(META.rollout_mode))} mode.</b> Releasing delivers the document; this deployment only files in pilot or live. Set <span class="mono">rollout.mode</span> and restart, or dismiss.</div>`
+      : '';
+    const dis = (!releasable || !modeOk) ? 'disabled' : '';
+    form = `<div class="form">
+      <h5>Release</h5>
+      <div class="grid">
+        <div class="f">
+          <label for="qident">${esc(cap(META.labels.identifier))}</label>
+          <input id="qident" list="routing-ids" autocomplete="off" ${dis} value="${esc(d.identifier_value || '')}" placeholder="e.g. ${esc((Q.routing[0] || {}).identifier_value || '')}">
+          <div class="resolve" id="qresolve"></div>
+          <div id="qaddrow"></div>
+        </div>
+        <div class="f">
+          <label for="qtype">Document type</label>
+          <select id="qtype" ${dis}>${opts}</select>
+        </div>
+        <div class="f full">
+          <label for="qnote">Note (optional)</label>
+          <textarea id="qnote" rows="1" placeholder="Recorded in the audit trail"></textarea>
+        </div>
+      </div>
+      ${blocker}
+      <div class="actions">
+        <button class="btn pri" id="qrelease" ${dis}>Release</button>
+        <button class="btn gho" id="qdismiss">Dismiss</button>
+        <span class="spacer"></span>
+        <span class="dim" style="font-size:var(--fs-xs)"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> release · <kbd>d</kbd> dismiss</span>
+      </div>
+    </div>
+    <datalist id="routing-ids">${Q.routing.filter(r => r.status === 'active').map(r => `<option value="${esc(r.identifier_value)}">${esc(r.account_id)} · ${esc(r.account_name)}</option>`).join('')}</datalist>`;
+  }
+
+  const journey = d ? `<div id="journey">${journeyRail(d, x.kind)}</div>` : '';
+
+  const evidence = d ? `
+    <div class="evidence"><h3>Also on record</h3>
+      <dl class="kv">
+        <dt>Statement ref</dt><dd>${esc(m_statement(d))}</dd>
+        <dt>Decision</dt><dd>${tagDecision(d.decision)} <span class="dim">${esc(d.decision_reason || '')}</span></dd>
+        <dt>Email</dt><dd>${esc(e.subject || '(no subject)')}<div class="sub">${esc(e.sender || '')}${e.id ? ` · <a href="#" onclick="openEmail(${e.id});return false" style="color:var(--accent-text)">open email #${e.id}</a>` : ''}</div></dd>
+        <dt>Held since</dt><dd>${heldSince(x)}</dd>
+      </dl></div>` : `
+    <div class="evidence"><h3>Details</h3>
+      <dl class="kv"><dt>Sender</dt><dd>${esc(e.sender || '—')}</dd><dt>Subject</dt><dd>${esc(e.subject || '—')}</dd>
+      ${e.id ? `<dt>Email</dt><dd><a href="#" onclick="openEmail(${e.id});return false" style="color:var(--accent-text)">open email #${e.id}</a></dd>` : ''}
+      <dt>Held since</dt><dd>${heldSince(x)}</dd></dl></div>`;
+
+  pane.innerHTML = back + head + why + form + journey + evidence;
+  pane.scrollTop = 0;
+
+  const ident = $('#qident');
+  if(ident){
+    ident.oninput = () => renderResolve(x);
+    renderResolve(x);
+    const rel = $('#qrelease'); if(rel) rel.onclick = () => release(x);
+  }
+  $('#qdismiss').onclick = () => dismiss(x);
+}
+
+function renderResolve(x){
+  const ident = $('#qident'), out = $('#qresolve'), add = $('#qaddrow');
+  if(!ident || !out) return;
+  const v = ident.value.trim();
+  add.innerHTML = '';
+  if(!v){ out.className = 'resolve'; out.innerHTML = `<span class="faint">Type or pick a ${esc(META.labels.identifier)}</span>`; return; }
+  const r = lookupRoute(v);
+  if(r && r.status === 'active'){
+    out.className = 'resolve ok'; out.innerHTML = `→ <b>${esc(r.account_id)}</b> · ${esc(r.account_name)}`;
+  } else if(r){
+    out.className = 'resolve bad'; out.innerHTML = `→ ${esc(r.account_id)} · ${esc(r.account_name)} — <b>${esc(r.status)}</b>; releasing files to a closed ${esc(META.labels.account)}`;
+  } else {
+    out.className = 'resolve bad';
+    out.innerHTML = `Not in the routing table. <button class="lnk" id="qaddlink" ${ident.disabled ? 'disabled' : ''}>Add ${esc(v)} to the routing map…</button>`;
+    $('#qaddlink').onclick = () => renderAddRow(x, v);
+  }
+}
+
+function renderAddRow(x, value){
+  const add = $('#qaddrow');
+  add.innerHTML = `<div class="addrow">
+      <div class="f"><label for="qacc">Account id</label><input id="qacc" placeholder="ACCT-…" autocomplete="off"></div>
+      <div class="f"><label for="qaccn">${esc(cap(META.labels.account))} name</label><input id="qaccn" placeholder="As it appears in the client system" autocomplete="off"></div>
+      <button class="btn pri" id="qaddbtn">Add &amp; use</button>
+    </div>`;
+  $('#qacc').focus();
+  const submit = async () => {
+    const account_id = $('#qacc').value.trim(), account_name = $('#qaccn').value.trim();
+    if(!account_id){ $('#qacc').focus(); return toastError('Account id is required', 'Cannot add routing row'); }
+    $('#qaddbtn').disabled = true;
+    try {
+      const r = await api('/api/routing-map', {method:'POST', headers:{'content-type':'application/json'},
+        body: JSON.stringify({identifier_value: value, account_id, account_name, status: 'active', notes: 'added from the review queue'})});
+      let data = {}; try { data = await r.json(); } catch(e){}
+      if(!r.ok) return toastError(data.detail || r.statusText, 'Routing row not added');
+      Q.routing = await get('/api/routing-map');
+      toast(`${value} → ${account_id}${account_name ? ' · ' + account_name : ''}`, {kind:'ok', title:'Routing row added'});
+      $('#qident').value = value;
+      renderResolve(x);
+      $('#qrelease').focus();
+    } catch(e){ toastError(e.message); }
+    finally { const b = $('#qaddbtn'); if(b) b.disabled = false; }
+  };
+  $('#qaddbtn').onclick = submit;
+  add.querySelectorAll('input').forEach(i => i.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); submit(); } });
+}
+
+// Remove a resolved item locally and move the selection to its neighbour in
+// the current filter, so the reviewer's hands stay where they are.
+function advanceFrom(id){
+  const before = filteredRows();
+  const i = before.findIndex(r => r.id === id);
+  const gone = before[i];
+  Q.rows = Q.rows.filter(r => r.id !== id);
+  Q.checked.delete(id);
+  Q.total = Math.max(0, Q.total - 1);
+  if(gone && Q.byKind[gone.kind]) Q.byKind[gone.kind] = Math.max(0, Q.byKind[gone.kind] - 1);
+  const openTotal = Object.values(Q.byKind).reduce((a, b) => a + b, 0);
+  const after = filteredRows();
+  Q.sel = after.length ? (after[Math.min(i, after.length - 1)] || after[0]).id : null;
+  if(!openTotal){ Q.open = false; renderQueueEmpty(); }
+  else if(!after.length){ if(Q.filter !== 'all' && !Q.byKind[Q.filter]) Q.filter = 'all'; queueReload(); }
+  else {
+    ensureSelection(); renderList(); renderDetail();
+    const r = $('#qlist .row.sel'); if(r) r.scrollIntoView({block:'nearest'});
+    if(Q.rows.length < 8 && Q.rows.length < Q.total) loadMoreQueue();   // keep the rail stocked
+  }
+  stats();
+}
+
+async function resolveCall(x, body){
+  const r = await api(`/api/exceptions/${x.id}/resolve`,
+    {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)});
+  let data = {}; try { data = await r.json(); } catch(e){}
+  if(!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+async function release(x){
+  if(Q.busy) return;
+  const d = x.document; if(!d || !d.releasable || !canRelease()) return;
+  const ident = $('#qident').value.trim(), type = $('#qtype').value, note = $('#qnote').value.trim();
+  if(!ident){ $('#qident').focus(); return toastError(`Enter the ${META.labels.identifier} this file belongs to`, 'Nothing to release to'); }
+  const route = lookupRoute(ident);
+  if(!route){ $('#qident').focus(); return toastError(`${ident} is not in the routing table — add it first`, 'Unknown ' + META.labels.identifier); }
+  if(!type){ $('#qtype').focus(); return toastError('Pick a document type for this file', 'Type required'); }
+  Q.busy = true; $('#qrelease').disabled = true;
+  try {
+    const data = await resolveCall(x, {action:'release', identifier_value: route.identifier_value, doc_type: type,
+                                       note: note || 'released from the review queue', resolved_by: 'ops@dashboard'});
+    toast(data.document_decision === 'skipped_duplicate'
+            ? `Already filed earlier as ${data.upload_ref}`
+            : `${fileOf(x)} → ${route.account_id}${data.upload_ref ? ' · ref ' + data.upload_ref : ''}`,
+          {kind:'ok', title:'Released'});
+    advanceFrom(x.id);
+  } catch(e){ toastError(e.message, 'Release refused'); const b = $('#qrelease'); if(b) b.disabled = false; }
+  finally { Q.busy = false; }
+}
+
+async function dismiss(x){
+  if(Q.busy) return;
+  const noteEl = $('#qnote'); const note = noteEl ? noteEl.value.trim() : '';
+  Q.busy = true;
+  try {
+    await resolveCall(x, {action:'dismiss', note: note || 'dismissed from the review queue', resolved_by: 'ops@dashboard'});
+    toast(`${fileOf(x) || (x.email ? x.email.subject : '') || 'item'} — ${L.kind(x.kind)}`, {kind:'ok', title:'Dismissed', ttl: 3000});
+    advanceFrom(x.id);
+  } catch(e){ toastError(e.message, 'Dismiss refused'); }
+  finally { Q.busy = false; }
+}
+
+// Bulk is dismiss-only, on purpose. Dismissing many at once is recoverable
+// (the files are kept, the audit rows say who and when) and is usually right —
+// a burst of one noise kind. Releasing many at once is filing financial
+// documents nobody read. Do not add a bulk release.
+async function bulkDismiss(){
+  const ids = [...Q.checked]; if(!ids.length) return;
+  const ok = await confirmDialog(`Dismiss ${ids.length} item${ids.length === 1 ? '' : 's'}?`,
+    'Each is recorded in the audit trail as dismissed from the queue. Held files are kept, so this can be revisited.');
+  if(!ok) return;
+  let done = 0, failed = 0;
+  for(const id of ids){
+    const x = Q.rows.find(r => r.id === id); if(!x) continue;
+    try { await resolveCall(x, {action:'dismiss', note:`bulk-dismissed from the review queue (${ids.length} items)`, resolved_by:'ops@dashboard'}); done++; }
+    catch(e){ failed++; }
+  }
+  Q.checked.clear();
+  toast(`${done} dismissed${failed ? `, ${failed} failed` : ''}`, {kind: failed ? 'error' : 'ok', title: 'Bulk dismiss'});
+  await Promise.all([stats(), queue()]);
+}
+
+function confirmDialog(title, body){
+  const dlg = $('#confirm');
+  $('#confirm-title').textContent = title; $('#confirm-body').textContent = body || '';
+  dlg.showModal(); $('#confirm-yes').focus();
+  return new Promise(res => {
+    const done = v => { dlg.close(); $('#confirm-yes').onclick = $('#confirm-no').onclick = null; dlg.oncancel = null; res(v); };
+    $('#confirm-yes').onclick = () => done(true);
+    $('#confirm-no').onclick = () => done(false);
+    dlg.oncancel = e => { e.preventDefault(); done(false); };
+  });
+}
+
+function fitWorkspace(){
+  const ws = $('#ws'); if(!ws) return;
+  ws.style.setProperty('--ws-h', Math.max(440, window.innerHeight - ws.getBoundingClientRect().top - 20) + 'px');
+}
+window.addEventListener('resize', fitWorkspace);
+
+function typing(){
+  const a = document.activeElement;
+  return !!(a && (/^(input|textarea|select)$/i.test(a.tagName) || a.isContentEditable));
+}
+function queueKeys(e){
+  if(TAB !== 'queue' || !$('#ws')) return false;
+  if(document.querySelector('dialog[open]') || overOpen()) return false;
+  const x = Q.rows.find(r => r.id === Q.sel);
+  if(typing()){
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      if(document.activeElement.id === 'qsearch' && Q.search){ Q.search = ''; $('#qsearch').value = ''; ensureSelection(); renderList(); renderDetail(); }
+      document.activeElement.blur(); $('#qlist').focus(); return true;
+    }
+    if(e.key === 'Enter' && (e.ctrlKey || e.metaKey) && x){ e.preventDefault(); release(x); return true; }
+    return false;
+  }
+  switch(e.key){
+    case 'j': case 'ArrowDown': e.preventDefault(); move(1); return true;
+    case 'k': case 'ArrowUp': e.preventDefault(); move(-1); return true;
+    case 'Enter': case 'r': { e.preventDefault(); const i = $('#qident'); if(i && !i.disabled){ Q.open = true; renderDetail(); $('#qident').focus(); $('#qident').select(); } return true; }
+    case 'd': e.preventDefault(); if(x) dismiss(x); return true;
+    case 'x': e.preventDefault(); if(x){ Q.checked.has(x.id) ? Q.checked.delete(x.id) : Q.checked.add(x.id); renderList(); } return true;
+    case '/': e.preventDefault(); $('#qsearch').focus(); $('#qsearch').select(); return true;
+    case 'Escape': e.preventDefault(); if(Q.open){ Q.open = false; renderDetail(); } else if(Q.search){ Q.search = ''; $('#qsearch').value = ''; ensureSelection(); renderList(); renderDetail(); } return true;
+    case '?': e.preventDefault(); $('#keys').showModal(); return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------- routing -- */
+const R = { rows: [], search: '', report: null };
+const ICON_TRASH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
+const ICON_RELOAD = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>';
+
+async function routing(){
+  R.rows = await get('/api/routing-map');
+  Q.routing = R.rows;                       // the queue's datalist shares it
+  renderRouting();
+}
+
+function renderRouting(){
+  const inPilot = new Set(META.pilot_accounts || []);
+  const q = R.search.trim().toLowerCase();
+  const rows = R.rows.filter(v => !q || [v.identifier_value, v.account_id, v.account_name, v.notes].join(' ').toLowerCase().includes(q));
+  const active = R.rows.filter(v => v.status === 'active').length;
+  const rep = R.report;
+  const repHtml = rep ? `<div class="report">
+      <b>Reloaded from routing_map.csv</b> — ${rep.rows} row${rep.rows === 1 ? '' : 's'} in the file:
+      ${rep.added.length} added${rep.added.length ? ` (${esc(rep.added.join(', '))})` : ''},
+      ${rep.updated.length} updated${rep.updated.length ? ` (${esc(rep.updated.join(', '))})` : ''},
+      ${rep.unchanged.length} unchanged,
+      <b>${rep.deactivated.length} marked inactive</b> because absent from the file${rep.deactivated.length ? ` (${esc(rep.deactivated.join(', '))})` : ''}.
+      Nothing was deleted — filed documents still reference their ${esc(META.labels.account)}.</div>` : '';
+  $('#view').innerHTML = `
+    <div class="panel">
+      <div class="rt-top">
+        <div class="rt-bar">
+          <div class="search">${ICON_SEARCH}<input id="rsearch" type="search" placeholder="Search ${esc(META.labels.identifier)}, account, name, notes" autocomplete="off" value="${esc(R.search)}"></div>
+          <span class="count"><b>${R.rows.length}</b> row${R.rows.length === 1 ? '' : 's'} · <b>${active}</b> active${inPilot.size ? ` · <b>${R.rows.filter(v => inPilot.has(v.account_id)).length}</b> in pilot` : ''}</span>
+          <button class="btn" id="rreload" title="Re-read config/verticals/${esc(META.vertical)}/routing_map.csv and reconcile">${ICON_RELOAD} Reload from CSV</button>
+        </div>
+        <form class="rt-add" id="radd" autocomplete="off">
+          <div class="f"><label>${esc(cap(META.labels.identifier))}</label><input name="identifier_value" required placeholder="${esc((R.rows[0] || {}).identifier_value || 'ID')}"></div>
+          <div class="f"><label>Account id</label><input name="account_id" required placeholder="ACCT-…"></div>
+          <div class="f wide"><label>${esc(cap(META.labels.account))} name</label><input name="account_name" placeholder="As known in the client system"></div>
+          <div class="f wide"><label>Note</label><input name="notes" placeholder="optional"></div>
+          <button class="btn pri" type="submit">Add row</button>
+        </form>
+      </div>
+      ${repHtml}
+      <div class="scroll"><table><thead><tr>
+        <th>${esc(META.labels.identifier)}</th><th>Account id</th><th>${esc(META.labels.account)}</th><th>Status</th><th class="num" title="documents that resolved to this account">Documents</th><th>Notes</th><th></th>
+      </tr></thead><tbody>${rows.length ? rows.map(v => `<tr class="${v.status === 'active' ? '' : 'inactive'}" data-id="${esc(v.identifier_value)}">
+        <td class="mono" style="color:var(--text);font-weight:600">${esc(v.identifier_value)}</td>
+        <td class="mono">${esc(v.account_id)}${inPilot.has(v.account_id) ? '<span class="pilot" title="listed in rollout.pilot_accounts — filed during a pilot">pilot</span>' : ''}</td>
+        <td>${esc(v.account_name)}</td>
+        <td>${tagRoute(v.status)}</td>
+        <td class="num"><span class="usage ${v.documents ? '' : 'zero'}" title="${v.documents ? `${v.documents} document${v.documents === 1 ? '' : 's'} resolved to ${esc(v.account_id)}` : 'no document has ever resolved here — a typo, or a partner who stopped sending'}">${fmtInt(v.documents)}</span></td>
+        <td class="dim" style="font-size:var(--fs-s)">${esc(v.notes)}</td>
+        <td><div class="rowacts">
+          <button class="btn gho" data-toggle="${esc(v.identifier_value)}">${v.status === 'active' ? 'Deactivate' : 'Activate'}</button>
+          <button class="btn gho danger" data-del="${esc(v.identifier_value)}" title="Remove this row" aria-label="Remove ${esc(v.identifier_value)} from the routing table">${ICON_TRASH}</button>
+        </div></td></tr>`).join('') : `<tr><td colspan="7"><div class="empty"><b>${q ? 'Nothing matches' : 'No routing rows'}</b>${q ? `No row has “${esc(R.search.trim())}” in it.` : 'Add one above, or fill routing_map.csv and reload.'}</div></td></tr>`}</tbody></table></div>
+      <div class="act-foot"><span>Maintained in <span class="mono">config/verticals/${esc(META.vertical)}/routing_map.csv</span>. Routing happens on this table only — never on company names. Rows removed from the file go inactive on reload; deleting here is permanent.</span></div>
+    </div>`;
+  const inp = $('#rsearch');
+  inp.oninput = () => { R.search = inp.value; renderRouting(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); };
+  $('#rreload').onclick = reloadRouting;
+  $('#radd').onsubmit = addRoute;
+  document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => toggleRoute(b.dataset.toggle));
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteRoute(b.dataset.del));
+}
+
+async function postRoute(body){
+  const r = await api('/api/routing-map', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)});
+  let data = {}; try { data = await r.json(); } catch(e){}
+  if(!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+async function addRoute(e){
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, v.trim()]));
+  if(!body.identifier_value || !body.account_id) return;
+  body.status = 'active';
+  if(R.rows.some(v => v.identifier_value.toLowerCase() === body.identifier_value.toLowerCase())){
+    const ok = await confirmDialog(`${body.identifier_value} already exists`, 'Adding it again overwrites the account id, name and note on that row.');
+    if(!ok) return;
+  }
+  try {
+    await postRoute(body);
+    toast(`${body.identifier_value} → ${body.account_id}${body.account_name ? ' · ' + body.account_name : ''}`, {kind:'ok', title:'Routing row added'});
+    R.report = null; await routing();
+  } catch(err){ toastError(err.message, 'Row not added'); }
+}
+
+async function toggleRoute(id){
+  const v = R.rows.find(r => r.identifier_value === id); if(!v) return;
+  const deactivating = v.status === 'active';
+  const ok = await confirmDialog(
+    deactivating ? `Deactivate ${id}?` : `Activate ${id}?`,
+    deactivating
+      ? `Every future document identified as ${id} will be held for review instead of filed to ${v.account_id}${v.account_name ? ' (' + v.account_name + ')' : ''}. Nothing already filed changes.`
+      : `Documents identified as ${id} will file to ${v.account_id}${v.account_name ? ' (' + v.account_name + ')' : ''} again.`);
+  if(!ok) return;
+  try {
+    await postRoute({identifier_value: id, status: deactivating ? 'inactive' : 'active'});
+    toast(`${id} is now ${deactivating ? 'inactive — its documents will be held' : 'active'}`, {kind:'ok', title: deactivating ? 'Deactivated' : 'Activated'});
+    R.report = null; await routing();
+  } catch(err){ toastError(err.message, 'Status not changed'); }
+}
+
+async function deleteRoute(id){
+  const v = R.rows.find(r => r.identifier_value === id); if(!v) return;
+  const ok = await confirmDialog(`Remove ${id} from the routing table?`,
+    `This is permanent. ${v.documents ? `${v.documents} document${v.documents === 1 ? '' : 's'} already filed to ${v.account_id} keep their history; ` : ''}future documents identified as ${id} will be held as unknown. To pause instead, deactivate.`);
+  if(!ok) return;
+  try {
+    const r = await api('/api/routing-map/' + encodeURIComponent(id), {method:'DELETE'});
+    if(!r.ok){ let d = {}; try { d = await r.json(); } catch(e){} throw new Error(d.detail || r.statusText); }
+    toast(`${id} removed`, {kind:'ok', title:'Routing row deleted'});
+    R.report = null; await routing();
+  } catch(err){ toastError(err.message, 'Not removed'); }
+}
+
+async function reloadRouting(){
+  const ok = await confirmDialog('Reload the routing table from the CSV?',
+    'Rows in the file are added or updated. Rows in the database but NOT in the file are marked inactive (kept for history, not deleted) — including rows that were added from this dashboard.');
+  if(!ok) return;
+  try {
+    const r = await api('/admin/reload-routing-map', {method:'POST'});
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || r.statusText);
+    R.report = data;
+    toast(`${data.added.length} added · ${data.updated.length} updated · ${data.deactivated.length} deactivated`, {kind: data.deactivated.length ? '' : 'ok', title:'Routing table reconciled'});
+    R.rows = await get('/api/routing-map'); Q.routing = R.rows; renderRouting();
+  } catch(err){ toastError(err.message, 'Reload failed'); }
+}
+
+/* --------------------------------------------------------------- rules -- */
+const SECRET_KEY = /token|secret|password|passwd|api_key|apikey|credential/i;
+function cfgValue(k, v){
+  if(v == null) return '<span class="faint">—</span>';
+  if(typeof v === 'object') return `<span class="pat">${esc(JSON.stringify(v))}</span>`;
+  const s = String(v);
+  if(/^\$\{[A-Z0-9_]+\}$/.test(s)) return `<span class="pat" title="read from the environment at runtime">${esc(s)}</span>`;
+  if(SECRET_KEY.test(k)) return '<span class="pat">••••••••</span>';
+  return esc(s);
+}
+
+function sigRow(source, pattern, weight, maxW){
+  return `<div class="sig" title="${esc(source)} ~ ${esc(pattern)}"><span class="src">${esc(source)}</span>
+    <span><span class="bar"><i style="width:${Math.round(weight / maxW * 100)}%"></i></span><div class="pat">${esc(pattern)}</div></span>
+    <span class="w">+${weight}</span></div>`;
+}
+
+function signalRowsFromSpec(signals){
+  const rows = [];
+  for(const src of ['filename', 'content', 'subject']) (signals[src] || []).forEach(s => rows.push({source: src, pattern: s.pattern, weight: +s.weight}));
+  if(!rows.length) return '<span class="faint">no signals</span>';
+  const maxW = Math.max(1, ...rows.map(r => r.weight));
+  return `<div class="sigs">${rows.map(r => sigRow(r.source, r.pattern, r.weight, maxW)).join('')}</div>`;
+}
+
+const STAGE_INFO = {
+  corpus: 'Historical corpus only. Nothing leaves the box.',
+  shadow: 'Live email, full pipeline, delivery skipped and logged.',
+  pilot: 'Delivers only for the accounts in pilot_accounts.',
+  live: 'Delivers for every mapped account.',
+};
+
+async function rules(){
+  const raw = await get('/api/rules');
+  const m = META;
+  const intake = raw.intake || {}, ignore = raw.ignore || {}, archives = raw.archives || {}, red = raw.redundancy || {};
+  const g = raw.guardrails || {}, dest = raw.destination || {}, destCfg = (dest[dest.type] || {});
+  const stages = ['corpus', 'shadow', 'pilot', 'live'];
+  const cur = stages.indexOf(m.rollout_mode);
+  const floor = +m.confidence_floor;
+  const strategies = m.identifier_strategies || [];
+  const holdWord = v => v === 'hold_for_review' ? 'held for a person' : v === 'retry_then_hold' ? 'retried on backoff, then held' : title(v).toLowerCase();
+
+  $('#view').innerHTML = `<div class="rules">
+    <section class="rsec tester" id="tester">
+      <h2>Try a file</h2>
+      <p class="lead">Runs the engine's real per-file code path — the same classify → identify → route → guardrails the inbox goes through — and shows what it would decide. Reads the routing table; writes nothing, delivers nothing.</p>
+      <form id="tform" autocomplete="off">
+        <div class="grid">
+          <div class="f"><label for="tfn">Filename</label><input id="tfn" name="filename" placeholder="e.g. RA_20260901_VN10482.pdf" required></div>
+          <div class="f"><label for="tsub">Email subject</label><input id="tsub" name="subject" placeholder="optional"></div>
+          <div class="f full"><label for="tcontent">File text <span class="faint">(what the PDF/CSV/TXT reader would extract — paste CSV as-is)</span></label><textarea id="tcontent" name="content" placeholder="Remittance Advice&#10;Vendor No: VN-10482&#10;Payment reference: PAY-…"></textarea></div>
+          <div class="f full"><label for="tbody">Email body <span class="faint">(optional — prose can suggest an identifier, never decide)</span></label><textarea id="tbody" name="body_text" style="min-height:44px"></textarea></div>
+        </div>
+        <div class="actions">
+          <button class="btn pri" type="submit">Test against rules v${esc(m.rules_version)}</button>
+          <button class="btn gho" type="button" id="tsample">Fill a sample</button>
+          <span class="dim" style="font-size:var(--fs-xs)"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run</span>
+        </div>
+      </form>
+      <div id="tresult"></div>
+    </section>
+
+    <section class="rsec">
+      <h2>Intake</h2>
+      <p class="lead">Which senders this deployment listens to, from <span class="mono">config/verticals/${esc(m.vertical)}/rules.yaml</span> (v${esc(m.rules_version)}${raw.source_profile ? ` · ${esc(raw.source_profile)}` : ''}).</p>
+      <dl class="kv">
+        <dt>Listed senders</dt><dd>${(m.senders || []).length ? `<ul class="plain">${m.senders.map(s => `<li class="mono">${esc(s)}</li>`).join('')}</ul>` : '<span class="faint">none</span>'}</dd>
+        <dt>Allowed domains</dt><dd>${(m.sender_domains || []).length ? m.sender_domains.map(d => `<span class="pat">@${esc(d)}</span>`).join('') : '<span class="faint">none</span>'}</dd>
+        <dt>Unlisted address on an allowed domain</dt><dd>${intake.unlisted_sender_from_allowed_domain === 'flag_and_process' ? 'Processed, and flagged so operations learns about the new sender' : esc(title(intake.unlisted_sender_from_allowed_domain || 'processed'))}</dd>
+        <dt>Anyone else</dt><dd>${intake.reject_unknown_senders === false ? 'Processed' : 'Rejected at the door and logged — nothing is opened'}</dd>
+      </dl>
+    </section>
+
+    <section class="rsec">
+      <h2>Ignore</h2>
+      <p class="lead">Dropped before classification, so signature images and Outlook artefacts never reach the review queue.</p>
+      <dl class="kv">
+        <dt>Filename patterns</dt><dd>${(ignore.filename_patterns || []).map(p => `<span class="pat">${esc(p)}</span>`).join('') || '<span class="faint">none</span>'}</dd>
+        <dt>Extensions</dt><dd>${(ignore.extensions || []).map(p => `<span class="pat">${esc(p)}</span>`).join('') || '<span class="faint">none</span>'}</dd>
+        <dt>Size bounds</dt><dd>Below <b>${fmtBytes(ignore.min_bytes || 0)}</b> is treated as a stub${ignore.min_bytes_ignores_known_types === false ? ' — unless the extension belongs to a known document type, in which case it is held as a truncated file rather than dropped' : ''}. Above <b>${fmtBytes(ignore.max_bytes || 0)}</b> is held, never streamed blind.</dd>
+        <dt>Archives</dt><dd>${(archives.extensions || []).map(p => `<span class="pat">${esc(p)}</span>`).join('')} expanded ${archives.recurse ? `recursively to depth ${esc(archives.max_depth)}` : 'one level'}, at most ${fmtInt(archives.max_members)} members and ${fmtBytes(archives.max_uncompressed_bytes)} uncompressed; password-protected or damaged archives are held.</dd>
+      </dl>
+    </section>
+
+    <section class="rsec">
+      <h2>Document types</h2>
+      <p class="lead">Classification is per file, never per email. Signals add up; the highest total wins if it clears that type's minimum${g.min_classification_score != null ? ` (default ${esc(g.min_classification_score)})` : ''}, and a near-tie is held.</p>
+      <div class="dtcards">${(m.doc_types || []).map(t => `
+        <div class="dtcard">
+          <h3>${esc(t.label)}</h3>
+          <div class="wf">${esc(t.key)} → ${esc(t.workflow || '—')}</div>
+          <div class="meta">${(t.extensions || []).map(e => `<span>${esc(e)}</span>`).join('')}<span>min score <b>${esc(t.min_score)}</b></span></div>
+          ${signalRowsFromSpec(t.signals || {})}
+        </div>`).join('')}</div>
+    </section>
+
+    <section class="rsec">
+      <h2>${esc(cap(m.labels.identifier))}</h2>
+      <p class="lead">The only thing the engine routes on. Strategies run in this order; every hit is kept, so disagreement becomes visible instead of resolved by luck. Confidence is a property of <em>where</em> the value was found — anything below the floor of <b>${floor}</b> can suggest, never decide.</p>
+      <div class="strat hdr"><div></div><div></div><div class="sc"><span class="track" style="background:none;height:14px"><i class="fl" style="left:${floor * 100}%">floor ${floor}</i></span><span class="val"></span></div></div>
+      ${strategies.map(s => `<div class="strat ${+s.confidence < floor ? 'low' : ''}">
+          <div class="id">${esc(s.id)}<small>${esc(L.source(s.id))} · ${esc(s.source)}</small></div>
+          <span class="pat" title="${esc(s.pattern || (s.columns || []).join(', '))}">${esc(s.source === 'csv' ? 'columns: ' + (s.columns || []).join(', ') : s.pattern || '')}</span>
+          <div class="sc"><span class="track"><span class="fill" style="width:${(+s.confidence) * 100}%"></span><span class="tick" style="left:${floor * 100}%"></span></span><span class="val">${esc(s.confidence)}</span></div>
+        </div>`).join('')}
+      ${raw.identifier && raw.identifier.normalise ? `<h4>Normalised to one shape</h4><dl class="kv">
+        <dt>Pattern</dt><dd><span class="pat">${esc(raw.identifier.normalise.pattern || '')}</span> → <span class="pat">${esc(raw.identifier.normalise.output_format || '{0}')}</span></dd>
+        ${raw.identifier.normalise.strip_chars ? `<dt>Stripped first</dt><dd><span class="pat">${esc(JSON.stringify(raw.identifier.normalise.strip_chars))}</span>${raw.identifier.normalise.upper ? ' · upper-cased' : ''}</dd>` : ''}
+      </dl>` : ''}
+      ${raw.identifier && raw.identifier.never_match_on_company_name ? `<p class="lead" style="margin-top:10px">Company names are never used for routing.</p>` : ''}
+    </section>
+
+    <section class="rsec">
+      <h2>Guardrails</h2>
+      <p class="lead">When in doubt, hold. A file is filed only when every one of these holds.</p>
+      <div class="guard">
+        <div><b>${esc(m.labels.identifier)} confidence floor</b>${esc(floor)} — below this, a person confirms</div>
+        <div><b>Classification minimum</b>${esc(g.min_classification_score ?? m.min_classification_score)} points, unless the type sets its own</div>
+        ${Object.entries(g).filter(([k]) => k.startsWith('on_')).map(([k, v]) => `<div><b>${esc(title(k.replace(/^on_/, '')))}</b>${esc(holdWord(v))}</div>`).join('')}
+        ${red.enabled !== false ? `<div><b>Redundant copies</b>Grouped by ${(red.group_by || []).map(esc).join(' + ')}; keeps ${esc(red.keep ?? 1)}, preferring ${(red.prefer_extension_order || []).map(esc).join(' › ')}${red.hold_on_value_mismatch ? '; held if the copies disagree on totals' : ''}</div>` : ''}
+      </div>
+    </section>
+
+    <section class="rsec">
+      <h2>Destination</h2>
+      <p class="lead">Where a routed document lands. Swap <span class="mono">destination.type</span> and nothing else changes.</p>
+      <dl class="kv">
+        <dt>Type</dt><dd><b>${esc(dest.type || 'rest_api')}</b></dd>
+        ${Object.entries(destCfg).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${cfgValue(k, v)}</dd>`).join('')}
+        ${raw.reliability ? `<dt>Retries</dt><dd>${esc(raw.reliability.upload_retries ?? 3)} attempts, backoff ${esc((raw.reliability.retry_backoff_seconds || []).join('s, '))}s, then held</dd>` : ''}
+      </dl>
+    </section>
+
+    <section class="rsec">
+      <h2>Rollout</h2>
+      <p class="lead">Identical decision path in all four stages — a shadow week is evidence, not a rehearsal. Currently <b>${esc(L.mode(m.rollout_mode))}</b>${m.rollout_mode === 'pilot' ? ` for ${(m.pilot_accounts || []).map(esc).join(', ') || 'no accounts'}` : ''}.</p>
+      <div class="stages">${stages.map((s, i) => `
+        ${i ? `<span class="stage-arrow ${i <= cur ? 'past' : ''}"></span>` : ''}
+        <div class="stage-step ${i < cur ? 'past' : i === cur ? 'now' : 'next'}"><b>${esc(s)}</b><small>${i < cur ? 'came from' : i === cur ? 'now' : 'next'} · ${esc(STAGE_INFO[s])}</small></div>`).join('')}</div>
+      ${(m.pilot_accounts || []).length ? `<h4>Pilot accounts</h4>${m.pilot_accounts.map(a => `<span class="pat">${esc(a)}</span>`).join('')}` : ''}
+    </section>
+  </div>`;
+
+  $('#tform').onsubmit = runTester;
+  $('#tform').onkeydown = e => { if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); runTester(e); } };
+  $('#tsample').onclick = () => {
+    const dt = (m.doc_types || [])[0] || {};
+    const sample = SAMPLES[m.vertical] || SAMPLES.remittance;
+    $('#tfn').value = sample.filename; $('#tsub').value = sample.subject; $('#tcontent').value = sample.content; $('#tbody').value = sample.body;
+    $('#tfn').focus();
+  };
+}
+
+const SAMPLES = {
+  remittance: { filename: 'RA_20260901_VN10482.pdf', subject: 'Remittance Advice - Payment PAY-2026-0901-44817',
+    content: 'Remittance Advice\nNorthline Distribution Partners\nVendor No: VN-10482\nPayment reference: PAY-2026-0901-44817\nNet paid: 12,450.00', body: 'Remittance attached.' },
+  freight: { filename: 'BOL_SHP2041_LD884120.pdf', subject: 'Load LD-884120 paperwork',
+    content: 'Bill of Lading\nShipper code: SHP-2041\nLoad number: LD-884120\nCarrier: Ridgeway Freight', body: 'BOL attached.' },
+};
+
+async function runTester(e){
+  if(e && e.preventDefault) e.preventDefault();
+  const form = $('#tform'); if(!form) return;
+  const fd = new FormData(form);
+  const body = Object.fromEntries(fd.entries());
+  if(!body.filename.trim()){ $('#tfn').focus(); return; }
+  const out = $('#tresult');
+  out.innerHTML = '<div class="dim" style="margin-top:12px">Running…</div>';
+  try {
+    const r = await api('/api/rules/test', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)});
+    let data = {}; try { data = await r.json(); } catch(err){}
+    if(!r.ok) throw new Error(data.detail || r.statusText);
+    const doc = { ...data, read_note: /\.(pdf)$/i.test(data.filename) ? 'Pasted text used in place of the PDF reader' : (data.csv_headers && data.csv_headers.length ? `CSV parsed — ${data.csv_rows} row${data.csv_rows === 1 ? '' : 's'}, columns ${data.csv_headers.join(', ')}` : null) };
+    const verdict = data.would === 'file'
+      ? `<div class="verdict file"><b>Would file</b>${esc(data.decision_reason)}${data.account_name ? ` (${esc(data.account_name)})` : ''}</div>`
+      : data.would === 'skip'
+      ? `<div class="verdict skip"><b>Would skip by rule</b>${esc(data.decision_reason)}</div>`
+      : `<div class="verdict hold"><b>Would hold for review · ${esc(L.kind(data.exception_kind || 'held'))}</b>${esc(data.decision_reason || 'nothing matched')}${data.suggested_action ? `<div class="sub" style="margin-top:4px">Suggested: ${esc(data.suggested_action)}</div>` : ''}</div>`;
+    out.innerHTML = verdict + journeyRail(doc, data.exception_kind);
+    out.scrollIntoView({block:'nearest'});
+  } catch(err){
+    out.innerHTML = '';
+    toastError(err.message, 'Test failed');
+  }
+}
+
+/* ------------------------------------------------------------- refresh -- */
+const VIEWS = { queue, activity, routing, rules };
+const ICON_INBOX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg>';
+const ICON_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><path d="M12 9v5M12 17.5v.5"/></svg>';
+
+// The "nothing here yet" state a brand-new deployment shows before its first
+// email. Same shape in every tab, so day one reads as ready, not broken.
+function readyState(what){
+  return `<div class="panel"><div class="view-state"><div class="ico">${ICON_INBOX}</div>
+    <b>Ready — waiting for the first email</b>
+    <p>${esc(what)} The workflow posts each message to <span class="mono">/ingest/email</span>; the first one will appear here within seconds of arriving, with every attachment traced.</p>
+    <p style="margin-top:8px">Listening for ${esc(META.vertical)} · rules v${esc(META.rules_version)} · ${esc(L.mode(META.rollout_mode))} mode</p></div></div>`;
+}
+function loadingState(){
+  return `<div class="panel"><div class="skels" aria-busy="true" aria-label="Loading"><span class="skel w1"></span><span class="skel w2"></span><span class="skel w1"></span><span class="skel w2"></span><span class="skel w3"></span></div></div>`;
+}
+function errorState(e){
+  return `<div class="panel"><div class="view-state error"><div class="ico">${ICON_WARN}</div>
+    <b>${e && e.connection ? 'The service is not reachable' : 'This view could not load'}</b>
+    <p>${esc(e && e.message || '')}</p>
+    <div class="cta" style="margin-top:14px"><button class="btn pri" onclick="refresh(true)">Try again</button></div></div></div>`;
+}
+
+let refreshing = false;
+async function refresh(force){
+  if(refreshing) return;
+  refreshing = true;
+  $('#refresh').classList.add('spin');
+  const view = $('#view');
+  const firstPaint = !view.dataset.tab || view.dataset.tab !== TAB || force;
+  if(firstPaint){ view.innerHTML = loadingState(); view.dataset.tab = TAB; }
+  try {
+    // Meta is cheap and the stage badge must never be stale: a hot rules
+    // reload that flips shadow → live has to show on the next refresh.
+    await loadMeta();
+    await stats();
+    if((STATS.emails || 0) === 0 && (TAB === 'queue' || TAB === 'activity')) view.innerHTML = readyState(TAB === 'queue' ? 'Nothing has been held for review because nothing has arrived yet.' : 'No email has been processed on this deployment yet.');
+    else await VIEWS[TAB]();
+    $('#updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+    $('#updated').title = 'last successful refresh';
+  } catch(e){
+    if(e && e.auth){ view.innerHTML = errorState({message: 'Enter the API key to load this view.'}); }
+    else if(firstPaint){ view.innerHTML = errorState(e); }
+    // An already-rendered view stays put on a connection error: the banner
+    // explains, and whatever the person has typed survives the outage.
+    else if(!e.connection) toastError(e.message, 'Could not refresh');
+  } finally {
+    refreshing = false;
+    $('#refresh').classList.remove('spin');
+  }
+}
+$('#refresh').onclick = () => refresh();
+$('#over-back').onclick = closeOver;
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-selected', 'false'); });
+  b.classList.add('on'); b.setAttribute('aria-selected', 'true'); TAB = b.dataset.t; refresh();
+});
+document.querySelectorAll('nav.tabs button').forEach((b, i, all) => b.onkeydown = e => {
+  if(e.key === 'ArrowRight' || e.key === 'ArrowLeft'){ e.preventDefault(); const n = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]; n.focus(); n.click(); }
+});
+
+/* --------------------------------------------------------- auto-refresh -- */
+// Polls every 15s, but never over someone's half-typed work: a poll is skipped
+// while an input in the view is focused or holds unsaved text, while a panel
+// or dialog is open, and while the tab is hidden.
+const POLL = { on: true, every: 15000, timer: null };
+function viewDirty(){
+  const a = document.activeElement;
+  const isSearch = el => el && (el.type === 'search' || /search/.test(el.id || ''));
+  if(typing() && !isSearch(a)) return true;                       // cursor is in a field
+  const changed = el => el.tagName === 'SELECT'
+    ? [...el.options].some(o => o.selected !== o.defaultSelected)
+    : el.value !== (el.defaultValue || '');
+  return [...document.querySelectorAll('#view input:not([type=search]):not([type=checkbox]), #view textarea, #view select')]
+    .some(el => !isSearch(el) && changed(el));                      // something typed, not yet sent
+}
+async function pollTick(){
+  if(!POLL.on || document.hidden || refreshing || CONN.down) return;
+  if(overOpen() || document.querySelector('dialog[open]') || viewDirty()){ $('#updated').title = 'auto-refresh waiting — unsaved input on screen'; return; }
+  if(TAB === 'rules'){                      // static config: keep the badge fresh, leave the page alone
+    try { await loadMeta(); await stats(); $('#updated').textContent = 'updated ' + new Date().toLocaleTimeString(); } catch(e){}
+    return;
+  }
+  refresh();
+}
+function setPoll(on){
+  POLL.on = on;
+  clearInterval(POLL.timer); POLL.timer = on ? setInterval(pollTick, POLL.every) : null;
+  const b = $('#poll');
+  b.classList.toggle('paused', !on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  $('#poll-lbl').textContent = on ? 'Auto' : 'Paused';
+  b.title = on ? 'Auto-refresh every 15s — click to pause (p)' : 'Auto-refresh paused — click to resume (p)';
+}
+$('#poll').onclick = () => setPoll(!POLL.on);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && POLL.on) pollTick(); });
+setPoll(true);
+document.addEventListener('keydown', e => {
+  if(overOpen()){
+    if(e.key === 'Escape'){ e.preventDefault(); closeOver(); }
+    else if(e.key === 'Tab') trapFocus(e);
+    return;
+  }
+  if(e.metaKey || e.altKey) return;
+  if(queueKeys(e)) return;
+  if(e.ctrlKey || typing()) return;
+  if(e.key === 'R') refresh();
+  if(e.key === 'p') setPoll(!POLL.on);
+  if(e.key === '?' && !document.querySelector('dialog[open]')) $('#keys').showModal();
+});
+refresh();
+</script>
+</body>
+</html>

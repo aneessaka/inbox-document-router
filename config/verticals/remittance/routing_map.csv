@@ -1,0 +1,9 @@
+identifier,account_id,account_name,status,notes
+VN-10482,ACCT-1042,Acme Foods LLC,active,Pilot cohort
+VN-10517,ACCT-1197,Bayside Produce Co,active,Pilot cohort
+VN-10633,ACCT-1250,Cedar Mill Bakers,active,
+VN-10744,ACCT-1311,Delta Grove Beverages,active,
+VN-10891,ACCT-1388,Evergreen Snack Partners,active,
+VN-11002,ACCT-1402,Fairview Dairy Group,inactive,Offboarded 2026-06-30 — hold all docs
+VN-11154,ACCT-1455,Granite Peak Meats,active,
+VN-11267,ACCT-1509,Harbor Line Seafood,active,

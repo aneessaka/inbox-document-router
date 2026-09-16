@@ -1,0 +1,6 @@
+identifier,account_id,account_name,status,notes
+SHP-2041,ACCT-F101,Northwind Retail Group,active,Pilot cohort
+SHP-2088,ACCT-F118,Prairie Farms Distribution,active,
+SHP-2153,ACCT-F127,Lakeshore Building Supply,active,
+SHP-2204,ACCT-F140,Copperfield Electronics,active,
+SHP-2310,ACCT-F155,Rosewood Furniture Co,inactive,Contract ended 2026-07-31

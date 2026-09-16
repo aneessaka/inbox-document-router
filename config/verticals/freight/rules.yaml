@@ -1,0 +1,184 @@
+# ============================================================================
+# Freight document intake — a freight-audit provider receiving carrier paperwork
+# ----------------------------------------------------------------------------
+# A second vertical on the same engine. Not one line of application code differs
+# from the remittance deployment; everything below is the difference.
+# ============================================================================
+
+version: 2
+vertical: freight
+source_profile: "Carrier network (mixed senders)"
+
+intake:
+  allowed_senders:
+    - "docs@swiftline-carriers.com"
+    - "pod@ridgeway-freight.com"
+    - "billing@cascade-transport.com"
+  allowed_sender_domains:
+    - "swiftline-carriers.com"
+    - "ridgeway-freight.com"
+    - "cascade-transport.com"
+  unlisted_sender_from_allowed_domain: flag_and_process
+  reject_unknown_senders: true
+
+ignore:
+  filename_patterns:
+    - '(?i)^ATT\d+\.(htm|html)$'
+    - '(?i)^image\d*\.(png|jpe?g|gif)$'
+    - '(?i)^(logo|banner|signature|footer).*\.(png|jpe?g|gif|bmp)$'
+    - '(?i)tracking[_\-]?update'          # automated status mails, never documents
+    - '(?i)^~\$'
+  extensions: [".png", ".jpg", ".jpeg", ".gif", ".p7s", ".ics"]
+  max_bytes: 26214400
+  min_bytes: 64
+  min_bytes_ignores_known_types: false
+
+archives:
+  extensions: [".zip"]
+  recurse: true
+  max_depth: 3
+  max_members: 200
+  max_uncompressed_bytes: 209715200
+  on_password_protected: hold_for_review
+  on_corrupt: hold_for_review
+
+doc_types:
+
+  bill_of_lading:
+    label: "Bill of Lading"
+    target_workflow: "freight.bol"
+    extensions: [".pdf", ".txt"]
+    signals:
+      filename:
+        - { pattern: '(?i)\b(bol|bl)[_\-]',                    weight: 45 }
+        - { pattern: '(?i)bill[_\-]?of[_\-]?lading',           weight: 45 }
+      content:
+        - { pattern: '(?i)bill\s+of\s+lading',                 weight: 50 }
+        - { pattern: '(?i)\bshipper\b.*\bconsignee\b',         weight: 25 }
+        - { pattern: '(?i)\bfreight\s+charges\s+(are\s+)?(prepaid|collect)', weight: 25 }
+    min_score: 60
+
+  proof_of_delivery:
+    label: "Proof of Delivery"
+    target_workflow: "freight.pod"
+    extensions: [".pdf", ".txt"]
+    signals:
+      filename:
+        - { pattern: '(?i)\bpod[_\-]',                         weight: 45 }
+        - { pattern: '(?i)proof[_\-]?of[_\-]?delivery',        weight: 45 }
+        - { pattern: '(?i)\bdelivery[_\-]?receipt\b',          weight: 40 }
+      content:
+        - { pattern: '(?i)proof\s+of\s+delivery',              weight: 50 }
+        - { pattern: '(?i)\breceived\s+by\s*[:.]',             weight: 30 }
+        - { pattern: '(?i)\bdelivery\s+date\s*[:.]',           weight: 20 }
+    min_score: 60
+
+  freight_invoice:
+    label: "Freight Invoice"
+    target_workflow: "freight.invoice"
+    extensions: [".pdf", ".csv", ".txt"]
+    signals:
+      filename:
+        - { pattern: '(?i)\b(inv|invoice)[_\-]',               weight: 40 }
+        - { pattern: '(?i)\bfreight[_\-]?bill\b',              weight: 45 }
+      content:
+        - { pattern: '(?i)freight\s+invoice',                  weight: 50 }
+        - { pattern: '(?i)\binvoice\s+(no|number|#)',          weight: 30 }
+        - { pattern: '(?i)\btotal\s+charges\b',                weight: 25 }
+        - { pattern: '(?i)\binvoicenumber\b',                  weight: 30 }   # CSV header
+        - { pattern: '(?i)\btotalcharges\b',                   weight: 25 }   # CSV header
+    min_score: 60
+
+  rate_confirmation:
+    label: "Rate Confirmation"
+    target_workflow: "freight.ratecon"
+    extensions: [".pdf"]
+    signals:
+      filename:
+        - { pattern: '(?i)\b(ratecon|rate[_\-]?conf)',         weight: 45 }
+      content:
+        - { pattern: '(?i)rate\s+confirmation',                weight: 50 }
+        - { pattern: '(?i)\bagreed\s+rate\b',                  weight: 30 }
+    min_score: 60
+
+redundancy:
+  enabled: true
+  # Carriers routinely send the invoice as both a PDF and a CSV extract.
+  group_by: ["doc_type", "identifier", "statement_ref"]
+  prefer_extension_order: [".csv", ".pdf", ".txt"]
+  keep: 1
+  hold_on_value_mismatch: true
+  # Freight wording, not remittance wording — this is exactly the value the
+  # engine must not assume.
+  total_strategies:
+    - { id: csv_total, source: csv,     columns: ["TotalCharges", "Total_Charges", "Amount"], aggregate: sum }
+    - { id: pdf_total, source: content, pattern: '(?i)\btotal\s+charges\b[^0-9\-]{0,24}([0-9][0-9,]*\.\d{2})' }
+
+identifier:
+  name: "shipper_code"
+  label: "shipper code"
+  account_label: "shipper account"
+  normalise:
+    upper: true
+    strip_chars: " -._"
+    pattern: '^(?:SHP)?0*(\d{3,6})$'
+    output_format: "SHP-{0}"
+  strategies:
+    - { id: filename,   source: filename, pattern: '(?i)(?<![A-Z0-9])SHP[-_ ]?(\d{3,6})(?![0-9])', confidence: 0.88 }
+    - { id: subject,    source: subject,  pattern: '(?i)(?<![A-Z0-9])SHP[-_ ]?(\d{3,6})(?![0-9])', confidence: 0.85 }
+    - { id: pdf_body,   source: content,  pattern: '(?i)(?:bill\s*to|shipper)\s*(?:code|acct|account|#)\s*[:.]?\s*(?:SHP[-_ ]?)?(\d{3,6})', confidence: 0.95 }
+    - { id: csv_column, source: csv,      columns: ["ShipperCode", "Shipper_Code", "BillToCode", "BillTo"], confidence: 0.98 }
+    - { id: email_body, source: body,     pattern: '(?i)(?:bill\s*to|shipper)\s*(?:code|acct|account|#)\s*[:.]?\s*(?:SHP[-_ ]?)?(\d{3,6})', confidence: 0.55 }
+
+statement_ref:
+  strategies:
+    - { id: load_no,    source: content,  pattern: '(?i)load\s*(?:no|number|#)\s*[:.]?\s*([A-Z0-9\-]{4,24})' }
+    - { id: pro_no,     source: content,  pattern: '(?i)pro\s*(?:no|number|#)\s*[:.]?\s*([A-Z0-9\-]{4,24})' }
+    - { id: invoice_no, source: content,  pattern: '(?i)invoice\s+(?:no|number|#)\s*[:.]?\s*([A-Z0-9\-]{4,24})' }
+    - { id: csv_load,   source: csv,      columns: ["LoadNumber", "Load_Number", "ProNumber"] }
+
+guardrails:
+  min_identifier_confidence: 0.75
+  min_classification_score: 60
+  on_conflicting_identifiers: hold_for_review
+  on_unmapped_identifier: hold_for_review
+  on_inactive_account: hold_for_review
+  on_ambiguous_doc_type: hold_for_review
+  on_unknown_doc_type: hold_for_review
+  on_corrupt_file: hold_for_review
+  on_upload_failure: retry_then_hold
+
+destination:
+  type: rest_api
+  rest_api:
+    base_url: "${APP_API_BASE}"
+    token: "${APP_API_TOKEN}"
+    path: "/api/v1/documents"
+    file_field: "file"
+    idempotency_header: "Idempotency-Key"
+    response_id_field: "document_id"
+    health_path: "/_state"
+    timeout_seconds: 60
+  folder:
+    root: "/srv/freight-docs"
+    path_template: "{account_id}/{doc_type}/{statement_ref}-{filename}"
+
+reliability:
+  upload_retries: 3
+  retry_backoff_seconds: [2, 8, 30]
+  upload_timeout_seconds: 60
+
+rollout:
+  mode: shadow
+  pilot_accounts: ["ACCT-F101"]
+
+notifications:
+  gmail_labels:
+    processed: "Freight/Processed"
+    partial:   "Freight/Partial"
+    held:      "Freight/Needs-Review"
+    failed:    "Freight/Failed"
+  slack:
+    channel: "#ops-freight"
+    notify_on: ["held", "failed", "partial"]
+    summary_on_success: false

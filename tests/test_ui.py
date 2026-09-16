@@ -24,8 +24,16 @@ import sys
 import time
 import urllib.request
 
+# Same guard as the other suites: a cp1252 console cannot print the dashes and
+# arrows below, and a suite that dies on its banner reports 0/1 for the wrong reason.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+
 BASE = os.environ.get("SERVICE_BASE", "http://127.0.0.1:8099")
-G, R, D, X = "\033[32m", "\033[31m", "\033[2m", "\033[0m"
+G, R, D, X ="\033[32m", "\033[31m", "\033[2m", "\033[0m"
 passed = failed = 0
 
 

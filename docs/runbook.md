@@ -164,3 +164,120 @@ design, a different document).
 **"The queue suddenly filled up."** Usually the partner changed a format. Sort
 the queue by reason — a burst of one reason type names the change, and the
 fix is a rule edit plus a corpus re-run, not a code change.
+
+---
+
+## n8n on Docker (local)
+
+The one section here that is for whoever wires up the end-to-end test, not
+for the inbox owner. It puts a real Gmail message through n8n (Docker Desktop)
+into the service running on this machine. Two scripts do the machine part.
+
+**Up.** From the repo root, in PowerShell:
+
+```powershell
+.\tools\local-up.ps1
+```
+
+On the first run it creates `.env.local` with a fresh 40-character
+`INGESTION_API_KEY` and an empty `TEST_SENDER`. Put the address you will send
+test mail *from* on that line and run it again. Every run, in order, with a
+PASS/FAIL line each:
+
+1. **Preflight** — Docker running, port 8099 free (names the holder if not),
+   `.venv` importable, `.env.local` present and gitignored.
+2. **Placeholders** — writes `TEST_SENDER` in place of `{{TEST_SENDER}}` in
+   `config/verticals/remittance/rules.yaml` and
+   `n8n/inbox-document-router.local.json`; fails if any other `{{…}}` token
+   is left. (`GMAIL_CRED_ID` is not a token — you pick the credential in n8n.)
+3. **Container** — `docker rm -f n8n`, then `docker run` on the `n8n_data`
+   volume (so the Gmail credential and imported workflows survive), with
+   `INGESTION_BASE_URL=http://host.docker.internal:8099`, the key via
+   `--env-file .env.local`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets
+   `{{ $env.… }}` resolve in the HTTP node), `N8N_DEFAULT_BINARY_DATA_MODE=default`
+   (attachments stay in memory as real base64), timezone `Asia/Karachi`.
+4. **Key check** — `docker exec n8n printenv` compared to `.env.local`:
+   `MATCH` or `MISMATCH`. The key itself is never printed.
+5. **Service** — `python run_demo.py --serve-only --bind 0.0.0.0` in the
+   background with the key in *its* environment only, PID in
+   `data/local-service.pid`, output in `data/local-up.log`, uvicorn in
+   `data/service.log`. Waits for `/health`; on timeout prints the last 30 log
+   lines and stops.
+6. **The test that matters** — `docker exec n8n wget http://host.docker.internal:8099/health`.
+   From inside the container `localhost` is the container itself, so this is
+   the only proof that n8n can reach the host. If it fails, see *Firewall* below.
+7. **Attachments** — runs `tools/export_corpus_attachments.py` and names the
+   one folder to use for the first test email (a message with two or more
+   attachments), with its subject line and file names.
+8. **Probe** — `tools/n8n_payload_probe.py` posts that email in the exact
+   shape the n8n Code node builds, with the key as `x-api-key`, and prints the
+   status and `actions.gmail.add_labels`. `HTTP 200 · status=processed ·
+   ['Remittance/Processed']` is what n8n will route on.
+9. Prints the manual checklist below with the exact strings to paste.
+
+**Down.** Stops the service by its recorded PID, removes the pid file, removes
+the container. Safe to run twice; the `n8n_data` volume is never touched.
+
+```powershell
+.\tools\local-down.ps1
+```
+
+The key lives only in `.env.local` (gitignored), the container's environment
+and the service's own process. Neither script sets it in your shell, so
+`python run_demo.py --exit-after-tests` afterwards runs unauthenticated as it
+should — the suites do not send a key and would get 401s if one leaked.
+
+**Why `--bind` needs a key.** `--bind` defaults to `127.0.0.1`. Anything else
+without `INGESTION_API_KEY` set is refused at startup: an open port with no
+key would let anything on the network release documents into any account.
+
+**Firewall.** When step 6 fails but `http://127.0.0.1:8099/health` answers,
+Windows Firewall is blocking inbound connections to `python.exe` on the
+Docker/WSL virtual adapter. Allow it on Private networks only — PowerShell as
+Administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName 'Inbox Document Router :8099' -Direction Inbound `
+  -Protocol TCP -LocalPort 8099 -Profile Private -Action Allow
+```
+
+or *Windows Security → Firewall & network protection → Allow an app through
+firewall → Allow another app → `.venv\Scripts\python.exe`*, ticking Private
+only. If it is still refused, `Get-NetConnectionProfile` may show the
+`vEthernet (WSL)` adapter on the Public profile; move it with
+`Set-NetConnectionProfile -InterfaceAlias 'vEthernet (WSL)' -NetworkCategory Private`.
+On Linux hosts `host.docker.internal` does not resolve by itself — add
+`--add-host=host.docker.internal:host-gateway` to the `docker run` in
+`tools/local-up.ps1`.
+
+### Manual steps (once per mailbox)
+
+1. **Create the four Gmail labels** in the watched mailbox, spelled exactly as
+   `notifications.gmail_labels` in `rules.yaml`: `Remittance/Processed`,
+   `Remittance/Partial`, `Remittance/Needs-Review`, `Remittance/Failed`
+   (*Settings → Labels → Create new label*, nest under `Remittance`).
+2. **Import** `n8n/inbox-document-router.local.json` at http://localhost:5678
+   (*Workflows → ⋯ → Import from File*) — not the client-facing
+   `inbox-document-router.json`. Pick the mailbox's Gmail OAuth2 credential on
+   the trigger and on all three Gmail nodes. Both Slack nodes stay disabled:
+   the review path goes straight to *Label for review*, and the error path
+   ends, leaving the message unread and unlabelled for the next poll.
+3. **Label ids.** Gmail applies labels by id (`Label_123…`), not name. Add a
+   temporary Gmail node — Resource *Label*, Operation *Get Many*, *Return All*
+   on — and *Execute step*. Copy the four ids into `LABEL_IDS` at the top of
+   the **Resolve Gmail label ids** Code node, then delete the temporary node.
+   A name missing from the map is passed through unchanged and listed in
+   `actions.gmail.label_lookup_missing` on the execution, so a gap is visible
+   rather than silently wrong.
+4. **Send the test email** from `TEST_SENDER` to the watched mailbox with the
+   files from step 7 attached. In n8n press *Execute workflow* (manual) before
+   activating, and open the output of **Build ingest payload**:
+   `attachments[].content_base64` must be real base64 (a PDF starts `JVBERi0`),
+   not empty and not a `filesystem-v2:…` reference. The HTTP node's output is
+   the same JSON the probe printed, and the thread gets the label the service
+   chose. Then activate.
+
+If you send *from* the same mailbox n8n is watching, Gmail files the message
+as sent and read, and the trigger's *Read Status: unread* filter skips it.
+Send from a different mailbox, or set the trigger's Read Status to *Unread
+and read emails*.

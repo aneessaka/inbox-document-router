@@ -7,6 +7,9 @@ Cold start to proven, on Windows, macOS or Linux.
     python run_demo.py --mode shadow        full pipeline, nothing delivered
     python run_demo.py --serve-only         just start the service, run no tests
     python run_demo.py --exit-after-tests   run the suites, stop, exit (CI / agents)
+    python run_demo.py --serve-only --bind 0.0.0.0
+                                            reachable from a container / another
+                                            machine — requires INGESTION_API_KEY
 
 By default the service keeps running so you can open the dashboard; press Ctrl+C
 to stop it. Pass --exit-after-tests when something is driving this
@@ -91,6 +94,11 @@ def main() -> int:
     ap.add_argument("--vertical", default=os.environ.get("VERTICAL", "remittance"))
     ap.add_argument("--mode", default="live", choices=["corpus", "shadow", "pilot", "live"])
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8099)))
+    ap.add_argument("--bind", default="127.0.0.1",
+                    help="interface uvicorn listens on (default 127.0.0.1). Use 0.0.0.0 "
+                         "so n8n in Docker can reach the service at "
+                         "http://host.docker.internal:<port>; anything other than "
+                         "127.0.0.1 requires INGESTION_API_KEY in the environment")
     ap.add_argument("--serve-only", action="store_true",
                     help="start the service without running the test suites")
     ap.add_argument("--keep-data", action="store_true",
@@ -106,6 +114,19 @@ def main() -> int:
     if not os.path.isdir(vdir):
         available = sorted(os.listdir(os.path.join(ROOT, "config", "verticals")))
         print(f"\n\033[31mNo vertical named {args.vertical!r}.\033[0m Available: {available}")
+        return 1
+
+    # Loopback is the only interface that is safe without a key: every other
+    # bind makes /ingest and /api reachable by whatever shares the network, and
+    # an unauthenticated /ingest can release a document into any account.
+    if args.bind != "127.0.0.1" and not os.environ.get("INGESTION_API_KEY", "").strip():
+        print(f"\n\033[31mRefusing to bind {args.bind} without INGESTION_API_KEY.\033[0m\n"
+              "  Binding anything other than 127.0.0.1 exposes /ingest, /api and /admin\n"
+              "  to the network, and without a key they accept any caller. Set the key\n"
+              "  in this shell first (the same value n8n will send as x-api-key):\n"
+              "    PowerShell   $env:INGESTION_API_KEY = '<your key>'\n"
+              "    bash         export INGESTION_API_KEY='<your key>'\n"
+              "  then run this command again.")
         return 1
 
     if port_in_use(args.port):
@@ -133,13 +154,13 @@ def main() -> int:
         say(f"rebuilding the {args.vertical} corpus")
         run([PY, gen], env=env)
 
-    say(f"starting the service on :{args.port} (vertical: {args.vertical})")
+    say(f"starting the service on {args.bind}:{args.port} (vertical: {args.vertical})")
     log_path = os.path.join(ROOT, "data", "service.log")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     log = open(log_path, "w", encoding="utf-8", errors="replace")
     creation = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     service = subprocess.Popen(
-        [PY, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+        [PY, "-m", "uvicorn", "app.main:app", "--host", args.bind,
          "--port", str(args.port), "--log-level", "warning"],
         cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=creation)
 
@@ -165,6 +186,8 @@ def main() -> int:
                             env=env, check=False)
 
         print(f"\n\033[36m▸ dashboard: http://127.0.0.1:{args.port}\033[0m")
+        if args.bind != "127.0.0.1":
+            print(f"  from a Docker container: http://host.docker.internal:{args.port}")
         print(f"  service log: {log_path}")
 
         if args.exit_after_tests:

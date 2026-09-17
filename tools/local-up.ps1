@@ -385,12 +385,16 @@ Write-Host " 4. Send a test email FROM  $senderShown  to the watched mailbox wit
 foreach ($f in $PickFiles) { Write-Host "      $(Join-Path $PickDir $f)" }
 Write-Host "    subject: $PickSubject"
 Write-Host '    In n8n press "Execute workflow" (manual) BEFORE activating it. Open the output of'
-Write-Host '    "Build ingest payload": attachments[].content_base64 must be real base64 (starts'
-Write-Host '    "JVBERi0" for a PDF), not empty and not "filesystem-v2:…". Then activate.'
+Write-Host '    "Build ingest payload": from must be a plain address string, and each'
+Write-Host '    attachments[].content_base64 real base64 (a PDF starts "JVBERi0"), not empty and'
+Write-Host '    not "filesystem-v2:…". Keep the trigger on Simplify OFF — Simplify ON never'
+Write-Host '    downloads attachments. Then activate.'
 Write-Host ''
-Write-Host ' Warning: if you send FROM the same mailbox n8n is watching, Gmail files it as sent/read' -ForegroundColor Yellow
-Write-Host ' and the trigger''s readStatus: unread filter skips it. Send from a different mailbox, or' -ForegroundColor Yellow
-Write-Host ' set the Gmail Trigger''s Read Status to "Unread and read emails".' -ForegroundColor Yellow
+Write-Host ' Gmail facts: addLabels wants label IDs, never names (that is what step 3 is for), and a' -ForegroundColor Yellow
+Write-Host ' -label: clause naming a label that does not exist makes Gmail search return NOTHING —' -ForegroundColor Yellow
+Write-Host ' so the shipped trigger query has no -label: exclusions; the service answers' -ForegroundColor Yellow
+Write-Host ' status=duplicate on a replay instead. The local copy polls Read Status "both", so' -ForegroundColor Yellow
+Write-Host ' sending from the watched mailbox itself also works.' -ForegroundColor Yellow
 Write-Host ''
 $ApiKey = $null
 exit 0

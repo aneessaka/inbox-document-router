@@ -28,7 +28,7 @@ buying: [YOUR DOMAIN] becomes configuration, not a project.
 How it's put together, and why:
 
 **Rules are not in the workflow.** The n8n side is
-9 nodes carrying no logic — Gmail in, one HTTP call, apply the label and Slack
+10 nodes carrying no logic — Gmail in, one HTTP call, apply the label and Slack
 message it gets back. Document types, ignore rules, where the customer
 identifier hides per format, redundancy rules and every threshold live in one
 commented YAML file. Adding a document type is a config edit and a reload. I've

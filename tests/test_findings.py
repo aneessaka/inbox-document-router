@@ -97,6 +97,50 @@ for bad in ("shdow", "Shadow", "LIVE", "corpus "):
           f"HTTP {r.status_code}")
 
 # ===========================================================================
+head("N1 — the ingest contract refuses the raw Gmail Trigger shape: a 422 that names the field, never a 500")
+
+# Found live on 2026-09-17: with Simplify off, n8n's Gmail Trigger sends `from`
+# as {value:[{address,name}], text, html}. The old Code node passed it through
+# and the service answered 500 from deep inside SQLite. Nothing about that
+# response said "your sender is an object".
+gmail_from = {"value": [{"address": "ap@northline-dp.com", "name": "AP"}],
+              "text": "AP <ap@northline-dp.com>", "html": ""}
+
+
+def malformed(label: str, mutate, field: str) -> None:
+    body = copy.deepcopy(probe)
+    body["message_id"] = f"<findings-n1-{label}@example.com>"
+    mutate(body)
+    r = client.post("/ingest/email", json=body)
+    detail = r.json().get("detail", "") if r.headers.get("content-type", "").startswith("application/json") else r.text
+    ok = r.status_code == 422 and field in str(detail)
+    check("N1", label, ok, f"HTTP {r.status_code}: {str(detail)[:120]}")
+
+
+malformed("`from` as the Gmail Trigger object → 422 naming `from`",
+          lambda b: b.__setitem__("from", gmail_from), "from")
+malformed("the `from` message points at the Build ingest payload node",
+          lambda b: b.__setitem__("from", gmail_from), "Build ingest payload")
+malformed("`subject` as an object → 422", lambda b: b.__setitem__("subject", {"x": 1}), "subject")
+malformed("`attachments` as a string → 422", lambda b: b.__setitem__("attachments", "nope"), "attachments")
+malformed("an attachment with null content_base64 → 422 naming the file",
+          lambda b: b.__setitem__("attachments", [{"filename": "RA.pdf", "content_base64": None}]), "RA.pdf")
+malformed("an attachment that is not base64 → 422",
+          lambda b: b.__setitem__("attachments", [{"filename": "RA.pdf", "content_base64": "not base64!!"}]),
+          "content_base64")
+malformed("a numeric message_id → 422", lambda b: b.__setitem__("message_id", 123), "message_id")
+
+good = copy.deepcopy(probe)
+good["message_id"] = "<findings-n1-good@example.com>"
+# From a sender the loaded vertical accepts, so this leaves an email with a
+# document behind (the dashboard suite that runs next opens the newest email
+# and expects a file journey), not a sender rejection with nothing under it.
+good["from"] = (load_rules().intake.get("allowed_senders") or [good["from"]])[0]
+good["attachments"] = [{"filename": "note.txt", "mime_type": "text/plain", "content_base64": "aGVsbG8="}]
+r = client.post("/ingest/email", json=good)
+check("N1", "the documented shape is still accepted", r.status_code == 200, f"HTTP {r.status_code}")
+
+# ===========================================================================
 head("S2/S4 — the config cannot lie: unknown keys and bad values are rejected")
 
 good = load_rules(force=True).raw

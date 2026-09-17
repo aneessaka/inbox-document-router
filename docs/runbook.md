@@ -261,23 +261,56 @@ On Linux hosts `host.docker.internal` does not resolve by itself — add
    `inbox-document-router.json`. Pick the mailbox's Gmail OAuth2 credential on
    the trigger and on all three Gmail nodes. Both Slack nodes stay disabled:
    the review path goes straight to *Label for review*, and the error path
-   ends, leaving the message unread and unlabelled for the next poll.
-3. **Label ids.** Gmail applies labels by id (`Label_123…`), not name. Add a
-   temporary Gmail node — Resource *Label*, Operation *Get Many*, *Return All*
-   on — and *Execute step*. Copy the four ids into `LABEL_IDS` at the top of
-   the **Resolve Gmail label ids** Code node, then delete the temporary node.
-   A name missing from the map is passed through unchanged and listed in
-   `actions.gmail.label_lookup_missing` on the execution, so a gap is visible
-   rather than silently wrong.
+   ends, leaving the message unread and unlabelled for the next poll. Leave
+   the trigger's **Simplify off** — that is the only mode that downloads
+   attachments (see *Two Gmail facts* below).
+3. **Label ids.** Add a temporary Gmail node — Resource *Label*, Operation
+   *Get Many*, *Return All* on — and *Execute step*. Copy the four ids into
+   `LABEL_IDS` at the top of the **Resolve Gmail label ids** Code node, then
+   delete the temporary node. A name missing from the map is passed through
+   unchanged and listed in `actions.gmail.label_lookup_missing` on the
+   execution, so a gap is visible rather than silently wrong.
 4. **Send the test email** from `TEST_SENDER` to the watched mailbox with the
    files from step 7 attached. In n8n press *Execute workflow* (manual) before
-   activating, and open the output of **Build ingest payload**:
-   `attachments[].content_base64` must be real base64 (a PDF starts `JVBERi0`),
-   not empty and not a `filesystem-v2:…` reference. The HTTP node's output is
-   the same JSON the probe printed, and the thread gets the label the service
-   chose. Then activate.
+   activating, and open the output of **Build ingest payload**: `from` must be
+   a plain address string and `attachments[].content_base64` real base64 (a
+   PDF starts `JVBERi0`), not empty and not a `filesystem-v2:…` reference. The
+   HTTP node's output is the same JSON the probe printed, and the thread gets
+   the label the service chose. Then activate.
 
-If you send *from* the same mailbox n8n is watching, Gmail files the message
-as sent and read, and the trigger's *Read Status: unread* filter skips it.
-Send from a different mailbox, or set the trigger's Read Status to *Unread
-and read emails*.
+The local copy's trigger has *Read Status: both* and no label exclusions, so a
+message sent *from* the watched mailbox itself is still picked up. Replays
+are harmless either way: the service keys on the Gmail message id and answers
+`status=duplicate` without reprocessing.
+
+### Two Gmail facts that each cost hours (2026-09-17)
+
+**`addLabels` takes label *ids*, not names.** The service returns the names
+from `rules.yaml` (`Remittance/Processed`) because that is what a person can
+read and change; Gmail wants `Label_1234567890123456789`. Feeding a name to
+the Gmail node fails with an error about an invalid label — or, in the worst
+case, applies nothing. The **Resolve Gmail label ids** node is the one place
+the two meet, which is why it exists in both workflow files and why its
+`LABEL_IDS` map is a per-deployment fill-in (step 3). If you ever see
+`label_lookup_missing` on an execution, that map is incomplete.
+
+**A `-label:` clause naming a label that does not exist returns nothing.**
+Gmail search does not error on an unknown label; the query silently matches
+zero messages, which is indistinguishable from "no new mail". The original
+trigger query carried `-label:Remittance/Processed -label:Remittance/Needs-Review`
+as an optimisation, and on a fresh mailbox — before step 1 — it hid every
+message. Both shipped workflows now poll with `from:(…) has:attachment` only.
+Nothing is lost: an email seen twice is answered `status=duplicate` by the
+service's message-id idempotency, so the exclusion was only ever saving a
+round trip, and it failed closed in the worst possible way.
+
+**Bonus, from the same afternoon:** with *Simplify* off the Gmail Trigger
+parses the raw message itself — `from` arrives as
+`{value:[{address,name}], text, html}`, `subject`/`text`/`date` are top-level,
+and attachments come as `attachment_0…` binaries. With *Simplify* on you get
+flattened `From`/`To`/`Subject` header strings, `snippet`, `internalDate`, and
+**no attachments at all**. The *Build ingest payload* node accepts both (and
+the raw Gmail API shape with `payload.headers`) and refuses to guess a sender;
+the service refuses a non-string `from` with a 422 that says so, instead of
+the 500 it used to produce. `python tools/n8n_payload_probe.py --shape
+gmail-parsed` runs the real node code over the real trigger shape end to end.

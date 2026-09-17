@@ -8,6 +8,8 @@ Three groups of endpoints:
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 import json
 import os
@@ -158,6 +160,62 @@ def _startup() -> None:
 
 
 # ------------------------------------------------------------------ ingest --
+_INGEST_STRINGS = ("message_id", "from", "sender", "subject", "body_text", "body",
+                   "thread_id", "received_at")
+
+
+def _type_name(v) -> str:
+    return {dict: "object", list: "array", str: "string", bool: "boolean",
+            int: "number", float: "number", type(None): "null"}.get(type(v), type(v).__name__)
+
+
+def _reject_malformed(payload: dict) -> None:
+    """
+    The contract is flat strings plus a list of {filename, mime_type,
+    content_base64}. Anything else is refused with a 422 that names the field,
+    because the alternative was found the hard way: n8n's Gmail Trigger with
+    Simplify off sends `from` as {value:[{address,name}], text, html}, and that
+    object used to reach SQLite and come back as a 500 with no hint of why.
+    """
+    def bad(field: str, why: str) -> None:
+        raise HTTPException(status_code=422, detail=f"{field} {why}")
+
+    if not isinstance(payload, dict):
+        bad("payload", f"must be a JSON object, got {_type_name(payload)}")
+    for field in _INGEST_STRINGS:
+        v = payload.get(field)
+        if v is not None and not isinstance(v, str):
+            hint = ""
+            if field in ("from", "sender") and isinstance(v, dict):
+                hint = (" — this is the raw Gmail Trigger shape; the workflow's "
+                        "'Build ingest payload' node must send from.value[0].address")
+            bad(field, f"must be a string, got {_type_name(v)}{hint}")
+    if not payload.get("message_id"):
+        bad("message_id", "is required for idempotency")
+
+    atts = payload.get("attachments")
+    if atts is None:
+        return
+    if not isinstance(atts, list):
+        bad("attachments", f"must be an array, got {_type_name(atts)}")
+    for i, a in enumerate(atts):
+        if not isinstance(a, dict):
+            bad(f"attachments[{i}]", f"must be an object, got {_type_name(a)}")
+        for key in ("filename", "mime_type"):
+            if a.get(key) is not None and not isinstance(a[key], str):
+                bad(f"attachments[{i}].{key}", f"must be a string, got {_type_name(a[key])}")
+        content = a.get("content_base64")
+        name = a.get("filename") or f"#{i}"
+        if not isinstance(content, str):
+            bad(f"attachments[{i}].content_base64",
+                f"must be a base64 string, got {_type_name(content)} (file {name!r}); "
+                "an attachment with no bytes is a workflow bug, not an empty document")
+        try:
+            base64.b64decode(content, validate=True)
+        except (binascii.Error, ValueError):
+            bad(f"attachments[{i}].content_base64", f"is not valid base64 (file {name!r})")
+
+
 @app.post("/ingest/email")
 def ingest_email(payload: dict = Body(...), mode: str | None = Query(None),
                  db: Session = Depends(get_db), _: None = Depends(require_api_key)):
@@ -168,8 +226,7 @@ def ingest_email(payload: dict = Body(...), mode: str | None = Query(None),
     carry out. Safe to call twice with the same message_id.
     """
     r = load_rules()
-    if not payload.get("message_id"):
-        raise HTTPException(status_code=422, detail="message_id is required for idempotency")
+    _reject_malformed(payload)
     if mode is not None and mode not in VALID_MODES:
         # Fail closed and loudly. Silently treating an unknown mode as "live"
         # is how documents get filed during a shadow week.

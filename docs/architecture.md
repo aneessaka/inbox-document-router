@@ -4,7 +4,7 @@
 
 ```
         ┌──────────────────────────────────────────────────────────────┐
-        │  n8n  (transport only — 9 nodes, zero business rules)        │
+        │  n8n  (transport only — 10 nodes, zero business rules)        │
         │                                                              │
         │  Gmail Trigger ─► Build payload ─► HTTP POST ─► Route ─┬─► Gmail label
         │   (allowed          (binary →       /ingest/email      │    + mark read

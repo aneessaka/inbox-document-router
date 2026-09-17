@@ -67,7 +67,7 @@ app/
   main.py              /ingest · /api · /admin
   dashboard.html       operations UI — one self-contained file, no CDN, no build
 corpus/<vertical>/     corpus generator + expectations
-n8n/                   importable workflow — 9 nodes, no business rules
+n8n/                   importable workflow — 10 nodes, no business rules
 tests/run_corpus.py        the corpus regression gate
 tests/prove_reliability.py duplicate safety, retries, human review, shadow mode
 tests/test_findings.py     hardening regressions — one per defect ever found

@@ -3,32 +3,51 @@
   "nodes": [
     {
       "parameters": {
-        "pollTimes": { "item": [ { "mode": "everyMinute" } ] },
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
         "simple": false,
         "filters": {
-          "q": "from:(ap-remittance@northline-dp.com OR noreply-ap@northline-dp.com OR deductions@northline-dp.com) has:attachment -label:Remittance/Processed -label:Remittance/Needs-Review",
+          "q": "from:(ap-remittance@northline-dp.com OR noreply-ap@northline-dp.com OR deductions@northline-dp.com) has:attachment",
           "readStatus": "unread"
         },
-        "options": { "downloadAttachments": true }
+        "options": {
+          "downloadAttachments": true
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000001",
       "name": "Gmail Trigger",
       "type": "n8n-nodes-base.gmailTrigger",
       "typeVersion": 1,
-      "position": [-640, 300],
-      "credentials": { "gmailOAuth2": { "id": "GMAIL_CRED_ID", "name": "Shared AP inbox" } },
-      "notes": "Sender list is duplicated here only as a Gmail-side pre-filter so we do not download mail we will not process. The authoritative allow-list lives in rules.yaml — the service re-checks it."
+      "position": [
+        -640,
+        300
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CRED_ID",
+          "name": "Shared AP inbox"
+        }
+      },
+      "notes": "Sender list is duplicated here only as a Gmail-side pre-filter so we do not download mail we will not process. The authoritative allow-list lives in rules.yaml — the service re-checks it. Deliberately no -label:Remittance/… exclusions: Gmail search silently returns nothing when a -label: clause names a label that does not exist, which looks exactly like 'no new mail'. Replays are already harmless — the service keys on the Gmail message id and answers status=duplicate without reprocessing."
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Reshape one Gmail message into the service's ingest contract.\n// This node does NO business logic on purpose: no classifying, no vendor\n// lookups, no filtering of attachments. It only moves bytes into a JSON body.\n\nconst m = $input.item.json;\nconst bin = $input.item.binary || {};\n\nconst attachments = [];\nfor (const key of Object.keys(bin)) {\n  const b = bin[key];\n  attachments.push({\n    filename: b.fileName || key,\n    mime_type: b.mimeType || 'application/octet-stream',\n    content_base64: b.data                      // n8n already holds binaries as base64\n  });\n}\n\nconst headers = {};\nfor (const h of (m.payload?.headers || [])) headers[h.name.toLowerCase()] = h.value;\n\nreturn {\n  json: {\n    message_id: m.id,                            // Gmail's own id — our idempotency key\n    thread_id: m.threadId,\n    from: headers.from || m.from || '',\n    subject: headers.subject || m.subject || '',\n    body_text: m.textPlain || m.snippet || '',\n    received_at: m.internalDate\n      ? new Date(Number(m.internalDate)).toISOString()\n      : new Date().toISOString(),\n    attachments\n  }\n};"
+        "jsCode": "// Reshape one Gmail message into the service's ingest contract.\n// No business logic here on purpose: no classifying, no vendor lookups.\n//\n// The Gmail Trigger emits different shapes depending on \"Simplify\":\n//   off  → mailparser output: from = {value:[{address,name}], text, html},\n//          subject, text, date (ISO string), binary attachment_0… (the one to use:\n//          only this mode downloads attachments)\n//   on   → format=metadata: headers flattened to top-level From/To/Subject,\n//          snippet, internalDate, no payload.headers, NO attachments\n//   raw Gmail API (a Gmail \"Get\" node): payload.headers[], snippet, internalDate\n// Accept all three rather than assuming one, and refuse to guess a sender.\n\nconst m = $input.item.json;\nconst bin = $input.item.binary || {};\n\nfunction headerMap(msg) {\n  const out = {};\n  for (const h of (msg.payload?.headers || [])) {\n    out[String(h.name).toLowerCase()] = h.value;\n  }\n  // Simplify on: the same headers, already flattened onto the item.\n  for (const k of ['From', 'To', 'Subject', 'Date']) {\n    if (typeof msg[k] === 'string' && !out[k.toLowerCase()]) out[k.toLowerCase()] = msg[k];\n  }\n  return out;\n}\n\nfunction addressOf(v) {\n  if (!v) return '';\n  if (typeof v === 'object') {\n    if (v.value && v.value[0] && v.value[0].address) return v.value[0].address;\n    v = v.text || '';\n  }\n  const s = String(v);\n  const angled = s.match(/<([^>]+)>/);\n  return (angled ? angled[1] : s).trim();\n}\n\nconst headers = headerMap(m);\n\nconst from = addressOf(m.from) || addressOf(headers.from);\nif (!from) throw new Error('no sender address on message ' + m.id);\n\nconst subject = m.subject || headers.subject || '';\nconst bodyText = m.textPlain || m.text || m.snippet || '';\n\nlet receivedAt;\nif (m.internalDate) receivedAt = new Date(Number(m.internalDate)).toISOString();\nelse if (m.date || headers.date) receivedAt = new Date(m.date || headers.date).toISOString();\nelse receivedAt = new Date().toISOString();\n\nconst attachments = [];\nfor (const key of Object.keys(bin)) {\n  const b = bin[key];\n  if (!b.data) {\n    // An attachment with no bytes would reach the service as an empty file.\n    // Fail here, naming it, rather than send something the service cannot use.\n    throw new Error(\n      `binary property ${key} (${b.fileName || 'unnamed'}) has no base64 data — ` +\n      `is the Gmail Trigger on Simplify=off with \"Download Attachments\" enabled?`);\n  }\n  attachments.push({\n    filename: b.fileName || key,\n    mime_type: b.mimeType || 'application/octet-stream',\n    content_base64: b.data,\n  });\n}\n\nreturn {\n  json: {\n    message_id: m.id,                      // Gmail's own id — the service's idempotency key\n    thread_id: m.threadId,\n    from,\n    subject,\n    body_text: bodyText,\n    received_at: receivedAt,\n    attachments,\n  },\n};"
       },
       "id": "a1000000-0000-4000-8000-000000000002",
       "name": "Build ingest payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-420, 300]
+      "position": [
+        -420,
+        300
+      ]
     },
     {
       "parameters": {
@@ -37,8 +56,14 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "content-type", "value": "application/json" },
-            { "name": "x-api-key", "value": "={{ $env.INGESTION_API_KEY }}" }
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.INGESTION_API_KEY }}"
+            }
           ]
         },
         "sendBody": true,
@@ -46,14 +71,21 @@
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {
           "timeout": 120000,
-          "response": { "response": { "neverError": false } }
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
         }
       },
       "id": "a1000000-0000-4000-8000-000000000003",
       "name": "Ingestion service",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [-180, 300],
+      "position": [
+        -180,
+        300
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -62,21 +94,119 @@
     },
     {
       "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Gmail's addLabels operation wants label IDs (Label_1234…), but the service\n// returns label NAMES from rules.yaml (notifications.gmail_labels) so the\n// config stays readable. This node is the only place the two meet.\n//\n// LABEL_IDS is filled in once per deployment: add a Gmail node, Resource\n// \"Label\", Operation \"Get Many\", run it, and copy the id of each label the\n// vertical uses. Names must match rules.yaml exactly.\nconst LABEL_IDS = {\n  // \"Remittance/Processed\":    \"Label_…\",\n  // \"Remittance/Partial\":      \"Label_…\",\n  // \"Remittance/Needs-Review\": \"Label_…\",\n  // \"Remittance/Failed\":       \"Label_…\",\n};\n\nconst item = $input.item;\nconst gmail = item.json?.actions?.gmail;\nif (gmail && Array.isArray(gmail.add_labels)) {\n  const missing = [];\n  gmail.add_labels = gmail.add_labels.map(name => {\n    if (Object.prototype.hasOwnProperty.call(LABEL_IDS, name)) return LABEL_IDS[name];\n    missing.push(name);          // left as-is, and made visible below\n    return name;\n  });\n  if (missing.length) gmail.label_lookup_missing = missing;\n}\nreturn item;                     // everything else passes through untouched\n"
+      },
+      "id": "a1000000-0000-4000-8000-00000000000a",
+      "name": "Resolve Gmail label ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        300
+      ],
+      "notes": "Name → id mapping for Gmail labels. If a name is missing from LABEL_IDS it is passed through unchanged and listed in actions.gmail.label_lookup_missing, so the execution shows the gap instead of the Gmail node failing on an unknown id."
+    },
+    {
+      "parameters": {
         "rules": {
           "values": [
-            { "conditions": { "options": { "caseSensitive": true, "version": 2 }, "conditions": [ { "leftValue": "={{ $json.status }}", "rightValue": "processed", "operator": { "type": "string", "operation": "equals" } } ], "combinator": "and" }, "renameOutput": true, "outputKey": "processed" },
-            { "conditions": { "options": { "version": 2 }, "conditions": [ { "leftValue": "={{ $json.status }}", "rightValue": "duplicate", "operator": { "type": "string", "operation": "equals" } } ], "combinator": "and" }, "renameOutput": true, "outputKey": "duplicate" },
-            { "conditions": { "options": { "version": 2 }, "conditions": [ { "leftValue": "={{ $json.status }}", "rightValue": "partial", "operator": { "type": "string", "operation": "equals" } } ], "combinator": "and" }, "renameOutput": true, "outputKey": "needs attention" },
-            { "conditions": { "options": { "version": 2 }, "conditions": [ { "leftValue": "={{ ['held','failed','rejected'].includes($json.status) }}", "rightValue": true, "operator": { "type": "boolean", "operation": "true", "singleValue": true } } ], "combinator": "and" }, "renameOutput": true, "outputKey": "needs review" }
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "processed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "processed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "duplicate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "duplicate"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "partial",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "needs attention"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ ['held','failed','rejected'].includes($json.status) }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "needs review"
+            }
           ]
         },
-        "options": { "fallbackOutput": "extra" }
+        "options": {
+          "fallbackOutput": "extra"
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000004",
       "name": "Route on outcome",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [80, 300]
+      "position": [
+        320,
+        300
+      ]
     },
     {
       "parameters": {
@@ -88,8 +218,16 @@
       "name": "Label the thread",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [360, 180],
-      "credentials": { "gmailOAuth2": { "id": "GMAIL_CRED_ID", "name": "Shared AP inbox" } },
+      "position": [
+        600,
+        180
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CRED_ID",
+          "name": "Shared AP inbox"
+        }
+      },
       "notes": "Which label to apply is decided by the service (rules.yaml → notifications.gmail_labels), not here."
     },
     {
@@ -101,8 +239,16 @@
       "name": "Mark read",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [600, 180],
-      "credentials": { "gmailOAuth2": { "id": "GMAIL_CRED_ID", "name": "Shared AP inbox" } },
+      "position": [
+        840,
+        180
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CRED_ID",
+          "name": "Shared AP inbox"
+        }
+      },
       "notes": "Only runs for outcomes the service marked mark_read — so anything a person still needs to see stays unread in the inbox."
     },
     {
@@ -110,14 +256,24 @@
         "select": "channel",
         "channelId": "={{ $json.actions.slack.channel }}",
         "text": "={{ $json.actions.slack.text }}",
-        "otherOptions": { "includeLinkToWorkflow": false }
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000007",
       "name": "Slack — needs review",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
-      "position": [360, 440],
-      "credentials": { "slackApi": { "id": "SLACK_CRED_ID", "name": "Ops workspace" } }
+      "position": [
+        600,
+        440
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "SLACK_CRED_ID",
+          "name": "Ops workspace"
+        }
+      }
     },
     {
       "parameters": {
@@ -129,45 +285,156 @@
       "name": "Label for review",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [600, 440],
-      "credentials": { "gmailOAuth2": { "id": "GMAIL_CRED_ID", "name": "Shared AP inbox" } }
+      "position": [
+        840,
+        440
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CRED_ID",
+          "name": "Shared AP inbox"
+        }
+      }
     },
     {
       "parameters": {
         "select": "channel",
         "channelId": "#ops-remittance",
         "text": "=:rotating_light: *Ingestion service unreachable*\nGmail message `{{ $('Build ingest payload').item.json.message_id }}` was not processed after 3 attempts.\nSubject: {{ $('Build ingest payload').item.json.subject }}\nError: {{ $json.error?.message || $json.error || 'unknown' }}\n\nThe message is still unread and unlabelled, so the next poll will pick it up again once the service is healthy.",
-        "otherOptions": { "includeLinkToWorkflow": true }
+        "otherOptions": {
+          "includeLinkToWorkflow": true
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000009",
       "name": "Slack — service down",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
-      "position": [80, 620],
-      "credentials": { "slackApi": { "id": "SLACK_CRED_ID", "name": "Ops workspace" } },
+      "position": [
+        320,
+        620
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "SLACK_CRED_ID",
+          "name": "Ops workspace"
+        }
+      },
       "notes": "Deliberately does NOT label or mark the email read. An email the service never saw must stay in the queue."
     }
   ],
   "connections": {
-    "Gmail Trigger": { "main": [ [ { "node": "Build ingest payload", "type": "main", "index": 0 } ] ] },
-    "Build ingest payload": { "main": [ [ { "node": "Ingestion service", "type": "main", "index": 0 } ] ] },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build ingest payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build ingest payload": {
+      "main": [
+        [
+          {
+            "node": "Ingestion service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Ingestion service": {
       "main": [
-        [ { "node": "Route on outcome", "type": "main", "index": 0 } ],
-        [ { "node": "Slack — service down", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Resolve Gmail label ids",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack — service down",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Route on outcome": {
       "main": [
-        [ { "node": "Label the thread", "type": "main", "index": 0 } ],
-        [ { "node": "Label the thread", "type": "main", "index": 0 } ],
-        [ { "node": "Slack — needs review", "type": "main", "index": 0 } ],
-        [ { "node": "Slack — needs review", "type": "main", "index": 0 } ],
-        [ { "node": "Slack — needs review", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Label the thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Label the thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack — needs review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack — needs review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack — needs review",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Label the thread": { "main": [ [ { "node": "Mark read", "type": "main", "index": 0 } ] ] },
-    "Slack — needs review": { "main": [ [ { "node": "Label for review", "type": "main", "index": 0 } ] ] }
+    "Label the thread": {
+      "main": [
+        [
+          {
+            "node": "Mark read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack — needs review": {
+      "main": [
+        [
+          {
+            "node": "Label for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Gmail label ids": {
+      "main": [
+        [
+          {
+            "node": "Route on outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "settings": {
     "executionOrder": "v1",
@@ -175,8 +442,15 @@
     "saveDataSuccessExecution": "all",
     "saveManualExecutions": true
   },
-  "tags": [ { "name": "remittance" }, { "name": "production" } ],
+  "tags": [
+    {
+      "name": "remittance"
+    },
+    {
+      "name": "production"
+    }
+  ],
   "meta": {
-    "description": "Thin transport layer. Nine nodes, zero business rules: Gmail in, one HTTP call, apply whatever Gmail/Slack actions the service returned. Every rule about what a file is, who it belongs to and whether it may be uploaded lives in config/verticals/<vertical>/rules.yaml on the service side, where it can be changed and regression-tested without touching this workflow."
+    "description": "Thin transport layer. Ten nodes, zero business rules: Gmail in, one HTTP call, a name→id step for Gmail labels, then apply whatever Gmail/Slack actions the service returned. Every rule about what a file is, who it belongs to and whether it may be uploaded lives in config/verticals/<vertical>/rules.yaml on the service side, where it can be changed and regression-tested without touching this workflow. Per deployment: pick the Gmail and Slack credentials, and fill LABEL_IDS in 'Resolve Gmail label ids' from Gmail > Label > Get Many."
   }
 }

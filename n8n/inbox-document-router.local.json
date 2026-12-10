@@ -12,7 +12,7 @@
         },
         "simple": false,
         "filters": {
-          "q": "from:({{TEST_SENDER}}) has:attachment newer_than:1d",
+          "q": "from:(aneessaka@gmail.com) has:attachment newer_than:1d",
           "readStatus": "both"
         },
         "options": {
@@ -33,7 +33,7 @@
           "name": "Shared AP inbox"
         }
       },
-      "notes": "LOCAL TEST COPY. Replace {{TEST_SENDER}} with the mailbox you send the test from (tools/local-up.ps1 does this from .env.local) and add the same address to intake.allowed_senders in rules.yaml. Read Status is 'both' so a message sent from the watched mailbox itself is still seen. No -label: exclusions on purpose: Gmail search returns NOTHING when a -label: names a label that does not exist yet, and the service's message_id idempotency already makes replays harmless (status=duplicate). newer_than:1d keeps a fresh import from replaying the whole mailbox. The client-facing workflow is inbox-document-router.json."
+      "notes": "LOCAL TEST COPY. Replace aneessaka@gmail.com with the mailbox you send the test from (tools/local-up.ps1 does this from .env.local) and add the same address to intake.allowed_senders in rules.yaml. Read Status is 'both' so a message sent from the watched mailbox itself is still seen. No -label: exclusions on purpose: Gmail search returns NOTHING when a -label: names a label that does not exist yet, and the service's message_id idempotency already makes replays harmless (status=duplicate). newer_than:1d keeps a fresh import from replaying the whole mailbox. The client-facing workflow is inbox-document-router.json."
     },
     {
       "parameters": {

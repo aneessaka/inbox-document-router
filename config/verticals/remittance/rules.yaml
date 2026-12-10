@@ -19,7 +19,7 @@ intake:
     - "ap-remittance@northline-dp.com"
     - "noreply-ap@northline-dp.com"
     - "deductions@northline-dp.com"
-    - "{{TEST_SENDER}}"   # replace with the mailbox you send the live test from
+    - "aneessaka@gmail.com"   # replace with the mailbox you send the live test from
   allowed_sender_domains:
     - "northline-dp.com"
   # Emails from an allowed domain but an unlisted address are processed, and
